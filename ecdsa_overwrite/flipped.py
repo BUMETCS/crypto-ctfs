@@ -9,7 +9,7 @@ class FlagSigner:
     def __init__(self, flag, priv):
         self.flag = flag
         self.priv = PrivateKey.from_hex(priv)
-        self.pub = PublicKey().from_secret(bytes.from_hex(self.priv.to_hex()))
+        self.pub = PublicKey.from_secret(bytes.fromhex(self.priv.to_hex()))
 
     def get_pk(self):
         return self.pub.format().hex()
@@ -46,24 +46,26 @@ Please do not disturb the signer. Only the signer can enter backstage.
 """
 
 def serve():
-    try:
-        signer = FlagSigner(flag, PRIV)
+    signer = FlagSigner(flag, PRIV)
 
-        write({'message': WELCOME})
-        msg = read()
-        if msg['method'] == 'get_pk':
-            write({'message': signer.get_pk(msg)})
-        elif msg['method'] == 'enroll':
-            write({'message': signer.sign(msg)})
-        elif msg['method'] == 'get_flag':
-            write({'message': signer.get_flag(msg)})
-        else:
-            write({'error': 'Unknown method'})
+    write({'message': WELCOME})
 
-    except (ValueError, TypeError, KeyError, json.decoder.JSONDecodeError):
-        write({"error": "Invalid input"})
+    while True:
+        try: 
+            msg = read()
+
+            if msg['method'] == 'get_pk':
+                write({'message': signer.get_pk()})
+            elif msg['method'] == 'enroll':
+                write({'message': signer.sign(msg)})
+            elif msg['method'] == 'get_flag':
+                write({'message': signer.get_flag(msg)})
+            else:
+                write({'error': 'Invalid method'})
+
+        except Exception as e:
+            write({'error': repr(e)})
 
 # TODO: handle connections per socket as opposed to running while True?
 if __name__ == "__main__": 
-    while True:
-        serve()
+    serve()
