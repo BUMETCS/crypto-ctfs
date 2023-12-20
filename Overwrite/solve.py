@@ -27,5 +27,5 @@ def verify_message(tn) -> bool:
 if __name__ == "__main__":
     with Telnet(*HOST) as tn:
         msg = b'Gimme!'
-        write(tn, {"op": "enroll", "message": msg.hex(), "disturb": "00"})
+        write(tn, {"method": "enroll", "message": msg.hex(), "disturb": "00"})
         assert verify_message(tn) == True
