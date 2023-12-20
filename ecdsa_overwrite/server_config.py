@@ -1,1 +1,1 @@
-flag = "flag{Test_Flag}"
+flag = 'flag{un4uth3nt1c_62611843448998852163487731886312321}'

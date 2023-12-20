@@ -1,8 +1,8 @@
 import json
 import socket
 from coincurve import PublicKey, PrivateKey
-                           
-FLAG = 'CSAW{un4uth3nt1c_62611843448998852163487731886312321}'
+from server_config import flag
+
 PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 
 class FlagSigner:
@@ -47,7 +47,7 @@ Please do not disturb the signer. Only the signer can enter backstage.
 
 def serve():
     try:
-        signer = FlagSigner(FLAG, PRIV)
+        signer = FlagSigner(flag, PRIV)
 
         write({'message': WELCOME})
         msg = read()
