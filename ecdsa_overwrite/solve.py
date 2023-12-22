@@ -1,6 +1,4 @@
-import socket
 import json
-import hashlib
 from coincurve import PublicKey, verify_signature, PrivateKey
 from telnetlib import Telnet
 

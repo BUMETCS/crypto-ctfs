@@ -1,6 +1,12 @@
 import json
 from py_ecc.bls import G2Basic as bls
 from server_config import flag
+import os
+
+def generate_key_pair():
+    private_key = bls.SkToPk(int.from_bytes(os.urandom(32), "big"))
+    public_key = bls.privtopub(private_key)
+    return private_key, public_key
 
 class SignCommittee:
     def __init__(self, flag, members_max, public_keys):
@@ -47,8 +53,12 @@ WIP
 
 def serve():
     # TODO: Initialize with n-1 keys
-    signer = SignCommittee(flag, 3, [])
-
+    init_keys = []
+    for _ in range(2):
+        public_key = generate_key_pair()
+        init_keys.append(public_key)
+    signer = SignCommittee(flag, 3, init_keys)
+    
     write({'message': WELCOME})
 
     while True:
