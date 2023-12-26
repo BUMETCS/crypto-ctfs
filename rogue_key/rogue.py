@@ -1,11 +1,14 @@
 import json
-from py_ecc.bls import G2Basic as bls
-from server_config import flag
 import os
+import random
+from py_ecc.bls import G2ProofOfPossession as bls_pop
+from server_config import flag
 
 def generate_key_pair():
-    private_key = bls.SkToPk(int.from_bytes(os.urandom(32), "big"))
-    public_key = bls.privtopub(private_key)
+    #Random key from 1 to curve order
+    private_key = random.randint(1, 52435875175126190479447740508185965837690552500527637822603658699938581184513)
+
+    public_key = bls_pop.SkToPk(private_key)
     return private_key, public_key
 
 class SignCommittee:
@@ -16,8 +19,8 @@ class SignCommittee:
 
     def register(self, key):
         """Register a new signer."""
-        if len(self.signers) < self.members_max:
-            self.signers.append(key)
+        if len(self.public_keys) < self.members_max:
+            self.public_keys.append(key)
 
     def get_pks(self):
         """Get the list of all public keys from the server."""
@@ -25,11 +28,10 @@ class SignCommittee:
 
     def verify_aggregate_signature(self, message, signature):        
         """Verify an aggregate signature of a message"""
+        message = bytes.fromhex(message)
+        signature = bytes.fromhex(signature)
         try:
-            # Aggregate public keys
-            aggregated_public_key = bls.aggregate_pubkeys(self.public_keys)
-
-            if (bls.verify(message, aggregated_public_key, signature)):
+            if (bls_pop.FastAggregateVerify(self.public_keys, message, signature)):
                 return self.flag
             else:
                 return "Invalid signature"
@@ -52,10 +54,10 @@ WIP
 """
 
 def serve():
-    # TODO: Initialize with n-1 keys
     init_keys = []
     for _ in range(2):
-        public_key = generate_key_pair()
+        _, public_key = generate_key_pair()
+        public_key = public_key.hex()
         init_keys.append(public_key)
     signer = SignCommittee(flag, 3, init_keys)
     
@@ -67,10 +69,12 @@ def serve():
 
             if msg['method'] == 'register':
                 signer.register(msg['public_key'])
-                write({'message': 'Public key registered'})
+                write({'message': 'Public key registered: ' + msg['public_key']})
             elif msg['method'] == 'verify':
                 result = signer.verify_aggregate_signature(msg['message'], msg['signature'])
                 write({'message': result})
+            elif msg['method'] == 'get_pks':
+                write({'message': signer.get_pks()})
             else:
                 write({'error': 'Invalid method'})
 
