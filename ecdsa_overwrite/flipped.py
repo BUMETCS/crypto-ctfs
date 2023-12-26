@@ -1,8 +1,6 @@
 import json
-import os
 from coincurve import PublicKey, PrivateKey
 from server_config import flag
-# from Cryptodome.Cipher import AES
 
 PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 
@@ -11,25 +9,18 @@ class FlagSigner:
         self.flag = flag
         self.priv = PrivateKey.from_hex(priv)
         self.pub = PublicKey.from_secret(bytes.fromhex(self.priv.to_hex()))
-        self.nonce = os.urandom(16)
-        self.counter = 0
 
     def get_pk(self):
         return self.pub.format().hex()
     
     def sign(self, data):
-        iv = self.nonce + str(self.counter).encode()
-
         flip = bytes.fromhex(data['disturb'])
         message = bytes.fromhex(data['message'])
         flip = flip.ljust(32,b'\0')
         flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(self.priv.to_hex()), flip)]))
-        
-        sig = flip_priv.sign(iv)
-        xor = bytes([_a ^ _b for _a, _b in zip(sig, message)])
 
-        self.counter += 1
-        return str(xor.hex())
+        sig = flip_priv.sign(message)
+        return str(sig.hex())
     
     def get_flag(self, data):        
         if data['key'] == self.priv.to_hex():
@@ -54,10 +45,11 @@ Please do not disturb the signer. Only the signer can enter backstage.
 """
 
 def serve():
-    signer = FlagSigner(flag, PRIV)
+    # signer = FlagSigner(flag, PRIV)
 
     write({'message': WELCOME})
 
+    """
     while True:
         try: 
             msg = read()
@@ -73,6 +65,7 @@ def serve():
 
         except Exception as e:
             write({'error': repr(e)})
+    """
 
 # TODO: handle connections per socket as opposed to running while True?
 if __name__ == "__main__": 
