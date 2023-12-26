@@ -45,11 +45,10 @@ Please do not disturb the signer. Only the signer can enter backstage.
 """
 
 def serve():
-    # signer = FlagSigner(flag, PRIV)
+    signer = FlagSigner(flag, PRIV)
 
     write({'message': WELCOME})
 
-    """
     while True:
         try: 
             msg = read()
@@ -65,7 +64,6 @@ def serve():
 
         except Exception as e:
             write({'error': repr(e)})
-    """
 
 # TODO: handle connections per socket as opposed to running while True?
 if __name__ == "__main__": 
