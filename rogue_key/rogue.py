@@ -6,7 +6,7 @@ from server_config import flag
 
 def generate_key_pair():
     #Random key from 1 to curve order
-    private_key = random.randint(1, 52435875175126190479447740508185965837690552500527637822603658699938581184513)
+    private_key = random.randint(1, 52435875175126190479447740508185965837690552500527637822603658699938581184513 - 1)
 
     public_key = bls_pop.SkToPk(private_key)
     return private_key, public_key
@@ -26,15 +26,16 @@ class SignCommittee:
         """Get the list of all public keys from the server."""
         return self.public_keys
 
-    def verify_aggregate_signature(self, message, signature):        
+    def verify_aggregate_signature(self, message, signature):
         """Verify an aggregate signature of a message"""
         message = bytes.fromhex(message)
         signature = bytes.fromhex(signature)
+        public_keys = [bytes.fromhex(pk) for pk in self.public_keys]
         try:
-            if (bls_pop.FastAggregateVerify(self.public_keys, message, signature)):
+            if (bls_pop.FastAggregateVerify(public_keys, message, signature)):
                 return self.flag
             else:
-                return "Invalid signature"
+                return "Invalid signature attempt with pubkeys" + str(self.get_pks())
             
         except Exception as e:
             print(f"Error in verifying aggregate signature: {e}")
@@ -69,7 +70,7 @@ def serve():
 
             if msg['method'] == 'register':
                 signer.register(msg['public_key'])
-                write({'message': 'Public key registered: ' + msg['public_key']})
+                write({'message': 'Public key registered: ' + msg['public_key'] + '. All public keys: ' + str(signer.get_pks())})
             elif msg['method'] == 'verify':
                 result = signer.verify_aggregate_signature(msg['message'], msg['signature'])
                 write({'message': result})
