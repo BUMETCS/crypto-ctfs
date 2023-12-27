@@ -27,12 +27,17 @@ class FlagSigner:
     def get_pk(self):
         return self.pub.format().hex()
     
+    # TODO: Register key function that allows CTFer to bloat the counters.
+    # TODO: Split out the flip_priv stuff
     def sign(self, data):
         # Flip a bit in the encrypted private key
         flip = bytes.fromhex(data['disturb'])
         message = bytes.fromhex(data['message'])
         flip = flip.ljust(32,b'\0')
 
+        # TODO: Sharding private key
+        # TODO: Something that generates garbage keys
+        # TODO: Fix the flipping semantic such that we don't need to decrypt whenever we flip.
         flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(decrypt("hash key", self.priv)), flip)]))
         sig = flip_priv.sign(message)
 
