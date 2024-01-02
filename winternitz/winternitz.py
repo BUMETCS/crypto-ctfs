@@ -1,7 +1,18 @@
 import json
 import os
 import hashlib
-import server_config
+from server_config import flag
+
+class Signer:
+    def __init__(self, flag):
+        self.flag = flag
+        self.priv, self.pub = winternitz_keygen()
+
+    def get_flag(self, data):
+        if winternitz_verify(self.pub, data, self.flag):
+            return self.flag
+
+        raise Exception("Data was not signed by this pubkey.")
 
 def hash(data):
     return hashlib.sha512(data).hexdigest()
@@ -13,6 +24,7 @@ def winternitz_keygen(key_size=256):
     return private_key, public_key
 
 def winternitz_sign(private_key, message):
+    # No checksums
     hashed_message = hash(message.encode())
     
     signature = []
@@ -60,27 +72,27 @@ WELCOME="""
 WIP
 """
 
-def serve():    
+def serve():
+    signer = Signer(flag)
     write({'message': WELCOME})
 
     while True:
         try: 
             msg = read()
 
+            # Generate Winternitz keypair for the user
             if msg['method'] == 'keygen':
                 private_key, public_key = winternitz_keygen()
-                write({'message': "Privkey:" + private_key + "Pubkey:" + public_key})
+                write({'message': "Generated Privkey:" + private_key + "and Pubkey:" + public_key})
 
+            # Signs a message using a provied privkey
             elif msg['method'] == 'sign':
                 signature = winternitz_sign(msg['privkey'], msg['message'])
                 write({'message': signature})
 
+            # Verify the message against the signer pubkey
             elif msg['method'] == 'verify':
-                is_valid = winternitz_verify(msg['pubkey'], msg['message'], msg['signature'])
-                if is_valid:
-                    write({'message': 'Valid signature.'})
-                else:
-                    write({'message': 'Invalid signature.'})
+                write({'message': signer.get_flag(msg)})
 
         except Exception as e:
             write({'error': repr(e)})

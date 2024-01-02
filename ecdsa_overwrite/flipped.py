@@ -15,7 +15,8 @@ nonce = b'\x00' * 12
 class FlagSigner:
     def __init__(self, flag, priv):
         self.flag = flag
-        # AES-GCM encrypted private-key
+        # AES-GCM encrypted private-key that the enclave receives on signing.
+        # TODO: Allow user to provide the encrypted privkey
         self.priv = encrypt(key, bytes.fromhex(priv))
         self.pub = PublicKey.from_secret(bytes.fromhex(priv))
 
@@ -24,10 +25,11 @@ class FlagSigner:
     
     def sign(self, data):
         # Flip a bit in the encrypted private key
+        # TODO: Remove this field; include GCM attack
         flip = bytes.fromhex(data['disturb'])
         message = bytes.fromhex(data['message'])
         flip = flip.ljust(32,b'\0')
-        # Enclave will decrypt the private key, flip the bit, and sign the message
+        # Enclave will decrypt the private key and sign the message (using the flipped bit)
         flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(decrypt(key, self.priv), flip)]))
         sig = flip_priv.sign(message)
 
