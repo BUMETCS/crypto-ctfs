@@ -1,6 +1,11 @@
 import json
 from coincurve import PublicKey, verify_signature, PrivateKey
 from telnetlib import Telnet
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from server_config import flag
+
+aad = b''
+nonce = b'\x00' * 12
 
 HOST = ("127.0.0.1", 4444)
 CURVE_ORDER_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
@@ -14,20 +19,36 @@ def read(tn: Telnet) -> dict:
 def write(tn: Telnet, msg: dict):
     tn.write(json.dumps(msg).encode() + b'\n')
 
-def get_pk(tn: Telnet) -> str:
+def get_pubkey(tn: Telnet):
     """Get the public key from the server."""
     welcome = read(tn)
     print(welcome.get('message'))
-    write(tn, {'method': 'get_pk'})
+    write(tn, {'method': 'get_pubkey'})
     response = read(tn)
-    # print("Response:", response)
+    # print(response)
     print("Public Key:", response.get('message'))
 
     return response.get('message')
 
-def enroll(tn: Telnet, disturb):
+def get_encrypted_pk(tn: Telnet):
+    """Get the encrypted private key from the server."""
+    write(tn, {'method': 'get_encrypted_pk'})
+    response = read(tn)
+    print(response);
+    print("Encrypted Private Key:", response.get('message'))
+
+    return response.get('message')
+
+def sign(tn: Telnet, encrypted_privkey):
     """Causes the server to sign a message with a disturbed private key."""
-    write(tn, {'method': 'enroll', 'disturb': disturb, 'message': 'test'.encode().hex()})
+    write(tn, {'method': 'sign', 'encrypted_privkey': encrypted_privkey, 'message': 'test'.encode().hex()})
+    response = read(tn)
+    print("Response:", response)
+    return response.get('message')
+
+def encrypt(tn: Telnet, data):
+    """Causes the server to encrypt data with a disturbed private key."""
+    write(tn, {'method': 'encrypt', 'data': data})
     response = read(tn)
     # print("Response:", response)
     return response.get('message')
@@ -56,18 +77,26 @@ If the signature verifies with the subtracted generator, then the bit is 1.
 """
 def bit_flip_attack():
     with Telnet(*HOST) as tn:
-        pk = get_pk(tn)
+        pk = get_pubkey(tn)
         pk = PublicKey(bytes.fromhex(pk))
-
         privkey=""
+        
+        # Get the encrypted private key
+        encrypted_pk = get_encrypted_pk(tn)
 
+        # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
         disturb_bytes = bytes.fromhex(disturb_hex)
 
         for i in range(32 * 8): # 32 bytes * 8 bits per byte
             shifted_disturb = int.from_bytes(disturb_bytes, byteorder='big') << i
             shifted_disturb_bytes = shifted_disturb.to_bytes(32, byteorder='big')
-            sig = enroll(tn, shifted_disturb_bytes.hex())
+            flip = shifted_disturb_bytes.ljust(32,b'\0')
+            # Enclave will decrypt the private key and sign the message (using the flipped bit)
+            flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)]))
+            
+            # Sign a message with the disturbed private key
+            sig = sign(tn, flip_priv.to_hex())
             # print("Signature:", sig)
 
             generator_point = PublicKey.from_point(GENERATOR_X, GENERATOR_Y)

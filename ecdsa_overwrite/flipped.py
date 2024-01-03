@@ -3,35 +3,47 @@ import hashlib
 import json
 import os
 
+from base64 import b64encode
 from coincurve import PublicKey, PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from Crypto.Cipher import AES
+from Crypto.Random import get_random_bytes
 from server_config import flag
 
 PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 aad = b''
-key = AESGCM.generate_key(bit_length=128)
-nonce = b'\x00' * 12
+key = get_random_bytes(16)
+cipher = AES.new(key, AES.MODE_CTR)
+# key = AESGCM.generate_key(bit_length=128)
+nonce = b64encode(cipher.nonce).decode('utf-8')
 
 class FlagSigner:
-    def __init__(self, flag, priv):
+    def __init__(self, flag):
         self.flag = flag
-        # AES-GCM encrypted private-key that the enclave receives on signing.
-        # TODO: Allow user to provide the encrypted privkey
-        self.priv = encrypt(key, bytes.fromhex(priv))
-        self.pub = PublicKey.from_secret(bytes.fromhex(priv))
+        self.priv = PrivateKey(bytes.fromhex(PRIV))
+        self.pub = PublicKey.from_secret(bytes.fromhex(PRIV))
 
-    def get_pk(self):
+    def get_encrypted_pk(self):
+        # Encrypt the private key with AES-GCM
+        ct_bytes = cipher.encrypt(self.priv.secret)
+        return ct_bytes.hex()
+    
+    def get_pubkey(self):
         return self.pub.format().hex()
     
+    def encrypt(self, data):
+        return encrypt(key, data)
+    
     def sign(self, data):
-        # Flip a bit in the encrypted private key
-        # TODO: Remove this field; include GCM attack
-        flip = bytes.fromhex(data['disturb'])
+        # Enclave takes in an encrypted private key for signing
+        # Correct bit flipping and encryption is done by the attacker
+        # Encrypted privkey
+        encrypted_privkey = data['encrypted_privkey']
         message = bytes.fromhex(data['message'])
-        flip = flip.ljust(32,b'\0')
-        # Enclave will decrypt the private key and sign the message (using the flipped bit)
-        flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(decrypt(key, self.priv), flip)]))
-        sig = flip_priv.sign(message)
+        # Enclave will decrypt the encrypted private key and sign the message
+        secret = decrypt(encrypted_privkey)
+        decrypted_privkey = PrivateKey(secret)
+        sig = decrypted_privkey.sign(message)
 
         return str(sig.hex())
     
@@ -42,6 +54,19 @@ class FlagSigner:
 
         raise Exception("Private key is not valid")
 
+# Counter mode encrypt
+def encrypt(pt):
+    cipher.encrypt(pt)
+
+# Counter mode decrypt
+def decrypt(ct_bytes):
+    ct = b64encode(bytes.fromhex(ct_bytes)).decode('utf-8')
+    ct = base64.b64decode(ct)
+    decrypt_cipher = AES.new(key, AES.MODE_CTR, nonce=cipher.nonce)
+    return decrypt_cipher.decrypt(ct)
+
+"""
+AES GCM Encrypt / Decrypt
 def encrypt(hash_key, data):
     # Fixed nonce for simplicity
     aesgcm = AESGCM(hash_key)
@@ -50,6 +75,8 @@ def encrypt(hash_key, data):
 def decrypt(hash_key, data):
     aesgcm = AESGCM(hash_key)
     return aesgcm.decrypt(nonce, data, aad)
+"""
+    
 
 def write(data: dict):
     print(json.dumps(data))
@@ -66,7 +93,7 @@ Please do not disturb the signer. Only the signer can enter backstage.
 """
 
 def serve():
-    signer = FlagSigner(flag, PRIV)
+    signer = FlagSigner(flag)
 
     write({'message': WELCOME})
 
@@ -74,10 +101,14 @@ def serve():
         try: 
             msg = read()
 
-            if msg['method'] == 'get_pk':
-                write({'message': signer.get_pk()})
-            elif msg['method'] == 'enroll':
+            if msg['method'] == 'sign':
                 write({'message': signer.sign(msg)})
+            elif msg['method'] == 'get_pubkey':
+                write({'message': signer.get_pubkey()})
+            elif msg['method'] == 'get_encrypted_pk':
+                write({'message': signer.get_encrypted_pk()})
+            elif msg['method'] == 'encrypt':
+                write({'message': signer.encrypt(msg)})
             elif msg['method'] == 'get_flag':
                 write({'message': signer.get_flag(msg)})
             else:
