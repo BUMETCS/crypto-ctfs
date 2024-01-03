@@ -10,8 +10,10 @@ from Crypto.Cipher import AES
 from Crypto.Random import get_random_bytes
 from server_config import flag
 
+# Signing key
 PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 aad = b''
+# Generate a random AES-GCM hash key
 key = get_random_bytes(16)
 cipher = AES.new(key, AES.MODE_CTR)
 # key = AESGCM.generate_key(bit_length=128)
@@ -24,7 +26,7 @@ class FlagSigner:
         self.pub = PublicKey.from_secret(bytes.fromhex(PRIV))
 
     def get_encrypted_pk(self):
-        # Encrypt the private key with AES-GCM
+        # Fetches the encrypted signing key (encrypted via. the AES-GCM hash key)
         ct_bytes = cipher.encrypt(self.priv.secret)
         return ct_bytes.hex()
     
@@ -40,15 +42,18 @@ class FlagSigner:
         # Encrypted privkey
         encrypted_privkey = data['encrypted_privkey']
         message = bytes.fromhex(data['message'])
-        # Enclave will decrypt the encrypted private key and sign the message
+        # Enclave will decrypt the encrypted private key (using the AES-GCM hash key) 
+        # and sign the message 
         secret = decrypt(encrypted_privkey)
+        # TODO: Add recovery for GCM hashkey
         decrypted_privkey = PrivateKey(secret)
         sig = decrypted_privkey.sign(message)
 
         return str(sig.hex())
     
     def get_flag(self, data):
-        # Return the flag if the submission is the plaintext privkey     
+        #TODO: Add a flag to check if the tag has been changed
+        # Return the flag if the submission is the plaintext signing key     
         if data['key'] == PRIV:
             return self.flag
 
