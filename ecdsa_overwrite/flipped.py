@@ -15,9 +15,11 @@ PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 aad = b''
 # Generate a random AES-GCM hash key
 key = get_random_bytes(16)
-cipher = AES.new(key, AES.MODE_CTR)
-# key = AESGCM.generate_key(bit_length=128)
+cipher = AES.new(key, AES.MODE_GCM)
+key = AESGCM.generate_key(bit_length=128)
 nonce = b64encode(cipher.nonce).decode('utf-8')
+# TODO: 2 Cyphertexts, same nonce
+# Use AAD?
 
 class FlagSigner:
     def __init__(self, flag):
@@ -25,16 +27,19 @@ class FlagSigner:
         self.priv = PrivateKey(bytes.fromhex(PRIV))
         self.pub = PublicKey.from_secret(bytes.fromhex(PRIV))
 
+    # TODO: Add 'priv-key-regen' thing where it just takes priv key + time 
     def get_encrypted_pk(self):
         # Fetches the encrypted signing key (encrypted via. the AES-GCM hash key)
         ct_bytes = cipher.encrypt(self.priv.secret)
         return ct_bytes.hex()
     
+    # TODO: Allow users to sign messages with the same nonce
+    # TODO: Enable flagsigner to generate two different messages
     def get_pubkey(self):
         return self.pub.format().hex()
     
     def encrypt(self, data):
-        return encrypt(key, data)
+        return encrypt(data)
     
     def sign(self, data):
         # Enclave takes in an encrypted private key for signing

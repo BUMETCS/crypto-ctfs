@@ -1,6 +1,7 @@
 import json
-import os
 import hashlib
+from os import urandom
+from binascii import unhexlify, hexlify
 from server_config import flag
 
 class Signer:
@@ -9,53 +10,63 @@ class Signer:
         self.priv, self.pub = winternitz_keygen()
 
     def get_flag(self, data):
-        if winternitz_verify(self.pub, data, self.flag):
-            return self.flag
+        return winternitz_verify(data['message'], data['signature'], data['pub'])
+        #if winternitz_verify(self.pub, data['signature']):
+        #    return self.flag
 
-        raise Exception("Data was not signed by this pubkey.")
+        #raise Exception("Data was not signed by this pubkey.")
 
-def hash(data):
-    return hashlib.sha512(data).hexdigest()
-
-def winternitz_keygen(key_size=256):
-    """Generate a Winternitz private key."""
-    private_key = [os.urandom(32) for _ in range(key_size)]
-    public_key = [hash(priv) for priv in private_key]
-    return private_key, public_key
-
-def winternitz_sign(private_key, message):
-    # No checksums
-    hashed_message = hash(message.encode())
+def random_key(n=32):
+    return hexlify(urandom(n))    
     
+def hash(data):
+    """Hash the given data using SHA-256 and return the bytes."""
+    return hashlib.sha256(data.encode()).hexdigest()
+
+def hashb(data):
+    """Hash the given data using SHA-256 and return the bytes."""
+    return hashlib.sha256(data.encode()).digest()
+
+def winternitz_keygen(w=8):
+    """Generate a Winternitz private key, public key pair."""
+    priv = []
+    pub = []
+    
+    for _ in range(256//w):
+        a = str(random_key())
+        priv.append(a)
+        for _ in range(2**w-1):              
+            a = hash(a)
+        pub.append(hash(a))               
+
+    return priv, pub 
+
+def winternitz_sign(priv, message):      
     signature = []
-    for byte in hashed_message:
-        num_hashes = 256 - byte
+    bin_msg = unhexlify(hash(message))
 
-        hash_result = private_key[byte]
-
-        for _ in range(num_hashes):
-            hash_result = hash(hash_result)
-            
-        signature.append(hash_result)
-        
+    for y in range(len(priv)):
+        s = priv[y]    
+        for _ in range(256-ord(bin_msg[y:y+1])):
+            s = hash(s)
+        signature.append(s)
     return signature
 
-def winternitz_verify(public_key, message, signature):
-    hashed_message = hash(message.encode())
-
-    if len(hashed_message) != len(signature) or len(signature) != len(public_key):
+# TODO: Sign a json token instead for admin access
+# Sign something that's like {"admin": AAAA}, reduce to {"admin": true}
+def winternitz_verify(message, signature, pub):
+    verify = []
+    bin_msg = unhexlify(hash(message))
+    
+    for x in range(len(signature)):
+        a = signature[x]
+        for _ in range(ord(bin_msg[x:x+1])):
+            a = hash(a)
+        verify.append(a)
+  
+    if pub != verify:
         return False
-    
-    for i in range(len(hashed_message)):
-        num_hashes = hashed_message[i]
-        hash_result = signature[i]
 
-        for _ in range(num_hashes):
-            hash_result = hash(hash_result)
-
-        if hash_result != public_key[i]:
-            return False
-    
     return True
 
 
@@ -83,9 +94,9 @@ def serve():
             # Generate Winternitz keypair for the user
             if msg['method'] == 'keygen':
                 private_key, public_key = winternitz_keygen()
-                write({'message': "Generated Privkey:" + private_key + "and Pubkey:" + public_key})
+                write({'private_key': private_key, 'public_key': public_key})
 
-            # Signs a message using a provied privkey
+            # Signs a message using a provided privkey
             elif msg['method'] == 'sign':
                 signature = winternitz_sign(msg['privkey'], msg['message'])
                 write({'message': signature})

@@ -12,25 +12,30 @@ def write(tn: Telnet, msg: dict):
     tn.write(json.dumps(msg).encode() + b'\n')
 
 def keygen(tn: Telnet) -> str:
-    """Get the public key from the server."""
+    """Get the keys from the server."""
     welcome = read(tn)
     print(welcome.get('message'))
     write(tn, {'method': 'keygen'})
     response = read(tn)
-    print("Public Key:", response.get('message'))
+    # print(response)
+    
+    private_key = response.get('private_key')
+    public_key = response.get('public_key')
+    # print("Private Key:", private_key)
+    # print("Public Key:", public_key)
 
-    return response.get('message')
+    return private_key, public_key
 
-def sign(tn: Telnet, message):
-    write(tn, {'method': 'sign', 'message': message})
+
+def sign(tn: Telnet, privkey, message):
+    write(tn, {'method': 'sign', 'privkey': privkey, 'message': message})
     response = read(tn)
-    print("Response:", response)
-    print("Signature:", response.get('message'))
+    # print("Response:", response)
 
     return response.get('message')
 
-def verify(tn: Telnet, message, signature):
-    write(tn, {'method': 'verify', 'message': message, 'signature': signature})
+def verify(tn: Telnet, message, signature, pub):
+    write(tn, {'method': 'verify', 'message': message, 'signature': signature, 'pub': pub})
     response = read(tn)
     print("Response:", response)
     print("Flag:", response.get('message'))
@@ -39,13 +44,11 @@ def verify(tn: Telnet, message, signature):
 
 def forge_signature():
     with Telnet(*HOST) as tn:
-        public_key = keygen(tn)
-        message = "test".encode().hex()
-        signature = sign(tn, message)
+        priv, pub = keygen(tn)
+        message = "{'admin': true}".encode().hex()
+        signature = sign(tn, priv, message)
 
-        verify(tn, message, signature)
-
-        #TODO
+        verify(tn, message, signature, pub)
 
 if __name__ == "__main__":
     forge_signature()
