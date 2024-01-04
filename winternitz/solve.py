@@ -49,14 +49,36 @@ def verify(tn: Telnet, message, signature):
 
     return response.get('message')
 
+def pad_message(message):
+    """Pad the message to 32 bytes."""
+    return message + b'\x00' * (32 - len(message))
+
 def forge_signature():
     with Telnet(*HOST) as tn:
         welcome = read(tn)
         print(welcome.get('message'))
-        message = "{'admin': true}".encode().hex()
-        signature = sign(tn, message)
+        message = "{'admin': true}".encode()
+        padded_message = pad_message(message)
+        message_hex = padded_message.hex()
+        print(message_hex)
 
-        verify(tn, message, signature)
+        signature = sign(tn, message_hex)
+
+        # Produce H(s) as signature on m+1 (for m < 256)
+        forged_sig = []
+        for sig_component in signature:
+            sig_component = hash(sig_component)
+            forged_sig.append(sig_component)
+
+        # Increment each byte of the message by 1
+        incremented_bytes = []
+        for byte in padded_message:
+            incremented_bytes.append(chr(byte + 1))
+
+        incremented_bytes = "".join(incremented_bytes).encode().hex()
+        print(incremented_bytes)
+
+        verify(tn, incremented_bytes, forged_sig)
 
 if __name__ == "__main__":
     forge_signature()

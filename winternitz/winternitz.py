@@ -13,11 +13,10 @@ class Signer:
         return winternitz_sign(self.priv, data['message'])
 
     def get_flag(self, data):
-        return winternitz_verify(data['message'], data['signature'], self.pub)
-        #if winternitz_verify(self.pub, data['signature']):
-        #    return self.flag
+        if winternitz_verify(data['message'], data['signature'], self.pub):
+            return self.flag
 
-        #raise Exception("Data was not signed by this pubkey.")
+        raise Exception("Data was not signed by this pubkey.")
 
 def random_key(n=32):
     return hexlify(urandom(n))    
@@ -47,7 +46,8 @@ def winternitz_keygen(w=8):
 def winternitz_sign(priv, message):
     """Sign a message using a Winternitz private key (no checksum)"""    
     signature = []
-    bin_msg = unhexlify(hash(message))
+    # No checksum for now.
+    bin_msg = unhexlify(message)
 
     # Weak winternitz implementation: reveals s = H^m(priv) as signature
     for y in range(len(priv)):
@@ -61,7 +61,7 @@ def winternitz_sign(priv, message):
 # Sign something that's like {"admin": AAAA}, reduce to {"admin": true}
 def winternitz_verify(message, signature, pub):
     verify = []
-    bin_msg = unhexlify(hash(message))
+    bin_msg = unhexlify(message)
     
     # Weak winternitz implementation: verify pubkey == H^(256-m)(s)
     # Attacker should be able to take H(s) as signature on m+1 (for m < 256)
