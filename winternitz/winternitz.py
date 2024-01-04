@@ -9,8 +9,11 @@ class Signer:
         self.flag = flag
         self.priv, self.pub = winternitz_keygen()
 
+    def sign(self, data):
+        return winternitz_sign(self.priv, data['message'])
+
     def get_flag(self, data):
-        return winternitz_verify(data['message'], data['signature'], data['pub'])
+        return winternitz_verify(data['message'], data['signature'], self.pub)
         #if winternitz_verify(self.pub, data['signature']):
         #    return self.flag
 
@@ -35,19 +38,21 @@ def winternitz_keygen(w=8):
     for _ in range(256//w):
         a = str(random_key())
         priv.append(a)
-        for _ in range(2**w-1):              
+        for _ in range(2**w-1):
             a = hash(a)
         pub.append(hash(a))               
 
-    return priv, pub 
+    return priv, pub
 
-def winternitz_sign(priv, message):      
+def winternitz_sign(priv, message):
+    """Sign a message using a Winternitz private key (no checksum)"""    
     signature = []
     bin_msg = unhexlify(hash(message))
 
+    # Weak winternitz implementation: reveals s = H^m(priv) as signature
     for y in range(len(priv)):
         s = priv[y]    
-        for _ in range(256-ord(bin_msg[y:y+1])):
+        for _ in range(ord(bin_msg[y:y+1])):
             s = hash(s)
         signature.append(s)
     return signature
@@ -58,9 +63,11 @@ def winternitz_verify(message, signature, pub):
     verify = []
     bin_msg = unhexlify(hash(message))
     
+    # Weak winternitz implementation: verify pubkey == H^(256-m)(s)
+    # Attacker should be able to take H(s) as signature on m+1 (for m < 256)
     for x in range(len(signature)):
         a = signature[x]
-        for _ in range(ord(bin_msg[x:x+1])):
+        for _ in range(256 - ord(bin_msg[x:x+1])):
             a = hash(a)
         verify.append(a)
   
@@ -98,8 +105,7 @@ def serve():
 
             # Signs a message using a provided privkey
             elif msg['method'] == 'sign':
-                signature = winternitz_sign(msg['privkey'], msg['message'])
-                write({'message': signature})
+                write({'message': signer.sign(msg)})
 
             # Verify the message against the signer pubkey
             elif msg['method'] == 'verify':
