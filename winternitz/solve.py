@@ -1,5 +1,4 @@
 import json
-import random
 import hashlib
 from binascii import unhexlify
 from telnetlib import Telnet
@@ -57,6 +56,7 @@ def forge_signature():
     with Telnet(*HOST) as tn:
         welcome = read(tn)
         print(welcome.get('message'))
+        # TODO: Shift this back a few bytes?
         message = "{'admin': true}".encode()
         padded_message = pad_message(message)
         message_hex = padded_message.hex()

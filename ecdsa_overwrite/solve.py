@@ -34,23 +34,16 @@ def get_encrypted_pk(tn: Telnet):
     """Get the encrypted private key from the server."""
     write(tn, {'method': 'get_encrypted_pk'})
     response = read(tn)
-    print(response);
-    print("Encrypted Private Key:", response.get('message'))
+    # print(response);
+    print("Encrypted Private Key:", response.get('ct'), "Tag:", response.get('tag'))
 
-    return response.get('message')
+    return response.get('ct'), response.get('tag')
 
-def sign(tn: Telnet, encrypted_privkey):
+def sign(tn: Telnet, encrypted_privkey, pk_tag):
     """Causes the server to sign a message with a disturbed private key."""
-    write(tn, {'method': 'sign', 'encrypted_privkey': encrypted_privkey, 'message': 'test'.encode().hex()})
+    write(tn, {'method': 'sign', 'encrypted_privkey': encrypted_privkey, 'message': 'test'.encode().hex(), 'tag': pk_tag})
     response = read(tn)
     print("Response:", response)
-    return response.get('message')
-
-def encrypt(tn: Telnet, data):
-    """Causes the server to encrypt data with a disturbed private key."""
-    write(tn, {'method': 'encrypt', 'data': data})
-    response = read(tn)
-    # print("Response:", response)
     return response.get('message')
 
 def get_flag(tn: Telnet, priv_key):
@@ -82,7 +75,13 @@ def bit_flip_attack():
         privkey=""
         
         # Get the encrypted private key
-        encrypted_pk = get_encrypted_pk(tn)
+        encrypted_pk, pk_tag = get_encrypted_pk(tn)
+
+        # Get the encrypted private key a second time to have the server generate two encryptions with the same nonce
+        # encrypted_pk_diff = get_encrypted_pk(tn)
+
+        # Decrypt the hashkey
+        
 
         # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
@@ -96,7 +95,7 @@ def bit_flip_attack():
             flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)]))
             
             # Sign a message with the disturbed private key
-            sig = sign(tn, flip_priv.to_hex())
+            sig = sign(tn, flip_priv.to_hex(), pk_tag)
             # print("Signature:", sig)
 
             generator_point = PublicKey.from_point(GENERATOR_X, GENERATOR_Y)
