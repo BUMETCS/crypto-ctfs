@@ -52,31 +52,61 @@ def pad_message(message):
     """Pad the message to 32 bytes."""
     return message + b'\x00' * (32 - len(message))
 
+def hex_to_ascii(hex_string):
+    ascii_string = ''.join(chr(int(hex_string[i:i+2], 16)) for i in range(0, len(hex_string), 2))
+    return ascii_string
+
 def forge_signature():
     with Telnet(*HOST) as tn:
         welcome = read(tn)
         print(welcome.get('message'))
-        # TODO: Shift this back a few bytes?
-        message = "{'admin': true}".encode()
+        
+        m = "{'admin': aaaa}"
+        message = m.encode()
         padded_message = pad_message(message)
         message_hex = padded_message.hex()
         print(message_hex)
 
         signature = sign(tn, message_hex)
 
+        # Convert the message to a list of ASCII values
+        ascii_values = [ord(char) for char in m]
+        target = "true"
+        start_index = m.find('aaaa')
+        end_index = start_index + len('aaaa')
+
+        # Increment each byte of the message
+        increments = []
+        for i in range(start_index, end_index):
+            increment = ord(target[i - start_index]) - ord('a')
+            increments.append(increment)
+            ascii_values[i] += increment
+        print(increments)
+
+        # Apply increments to the padded message bytes
+        incremented_bytes = []
+        for i, byte in enumerate(padded_message):
+            if i >= start_index and i < end_index:
+                # Increment the byte and convert back to character
+                incremented_bytes.append(chr(byte + increments[i - start_index]))
+            else:
+                # Keep the byte as is
+                incremented_bytes.append(chr(byte))
+
+        # Match the hashing to the incremented bytes
         # Produce H(s) as signature on m+1 (for m < 256)
         forged_sig = []
-        for sig_component in signature:
-            sig_component = hash(sig_component)
+        for i, sig_component in enumerate(signature):
+            if i >= start_index and i < end_index:
+                # Hash the sig component by the amount in increments array
+                for _ in range(increments[i - start_index]):
+                    sig_component = hash(sig_component)
             forged_sig.append(sig_component)
 
-        # Increment each byte of the message by 1
-        incremented_bytes = []
-        for byte in padded_message:
-            incremented_bytes.append(chr(byte + 1))
-
         incremented_bytes = "".join(incremented_bytes).encode().hex()
-        print(incremented_bytes)
+
+        print("Forged sig:", forged_sig)
+        print("Sending forged message: ", hex_to_ascii(incremented_bytes))
 
         verify(tn, incremented_bytes, forged_sig)
 

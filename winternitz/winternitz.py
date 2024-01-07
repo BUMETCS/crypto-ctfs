@@ -57,9 +57,13 @@ def winternitz_sign(priv, message):
         signature.append(s)
     return signature
 
-# TODO: Sign a json token instead for admin access
-# Sign something that's like {"admin": AAAA}, reduce to {"admin": true}
 def winternitz_verify(message, signature, pub):
+    # Verify message content
+    success_message = "{'admin': true}".encode().hex() 
+    success_message = success_message.ljust(64, '0')
+    if message != success_message:
+        raise Exception("Invalid message content received: " + message + ". Should be " + success_message)
+
     verify = []
     bin_msg = unhexlify(message)
     
