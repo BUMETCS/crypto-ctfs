@@ -1,13 +1,17 @@
+#!/usr/bin/env sage
+
+import base64
 import json
+from hashlib import sha256, sha512
 from coincurve import PublicKey, verify_signature, PrivateKey
 from telnetlib import Telnet
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from server_config import flag
 
 HOST = ("127.0.0.1", 4444)
 CURVE_ORDER_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 GENERATOR_X = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 GENERATOR_Y = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
+BLOCK_SIZE = 16
 
 def read(tn: Telnet) -> dict:
     msg = tn.read_until(b"\n")
@@ -48,6 +52,11 @@ def get_flag(tn: Telnet, priv_key):
     response = read(tn)
     return response.get('message')
 
+def get_hashkey(tn: Telnet):
+    write(tn, {'method': 'get_hashkey'})
+    response = read(tn)
+    return response.get('message')
+
 def negate_point(public_key):
     """Negate a PublicKey point."""
     key_bytes = public_key.format(compressed=False)
@@ -56,6 +65,12 @@ def negate_point(public_key):
     y = int.from_bytes(key_bytes[33:], 'big')
     negated_y = (-y) % CURVE_ORDER_P
     return PublicKey.from_point(x, negated_y)
+
+def square_free_factorization(f):
+    """
+    Returns the square free factorization of f
+    """
+    pass
 
 """
 Performs an attack by flipping each bit of the private key
@@ -77,19 +92,51 @@ def bit_flip_attack():
         # Get the encrypted private key a second time to have the server generate two encryptions with the same nonce
         encrypted_pk_diff, pk_tag_diff = get_encrypted_pk(tn)
 
-        # a0 || a1 || c0 || c1 || c2 || (len(AD) || len(C)) || t
-        # Get the hashkey
-        xor_result = bytes(a ^ b for a, b in zip(bytes.fromhex(encrypted_pk), bytes.fromhex(encrypted_pk_diff)))
-        print("XOR'd cts:", xor_result.hex())
+        # Convert cyphertext + aad to polynomial
+        # Pad the ciphertext to be a multiple of 8 bytes
+        ct1 = bytes.fromhex(encrypted_pk)
+        ct1 += b'\x00' * ((-len(ct1)) % 8)
+        tag1 = bytes.fromhex(pk_tag)
 
-        # Blank associated data
-        associated_data = b''
-        print(sage.kronecker_symbol(3,5))
+        ct2 = bytes.fromhex(encrypted_pk_diff)
+        ct2 += b'\x00' * ((-len(ct2)) % 8)
+
+        tag2 = bytes.fromhex(pk_tag_diff)
+
+        print("Ciphertext 1:", ct1)
+        print("Ciphertext 2:", ct2)
+
+        # Convert each of the 16 bytes of ct1 into polynomials
+        f = 0
+        for i in range(0, len(ct1), 16):
+            f *= x
+            f += bytes_to_poly(ct1[i:i + 16]) + bytes_to_poly(ct2[i:i + 16])
+        f *= x * x
+        f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
+        print("F: ", f)
+
+        print("Actual Hashkey: ", get_hashkey(tn))
+        for root, _ in f.roots():
+            bytes_root = poly_to_bytes(root)
+            print("Root:", bytes_root)
+            print("Hex Root:", bytes_root.hex())
+
+        for root, _ in f.roots():
+            key1 = sha256(poly_to_bytes(root)).digest()
+            dig = sha512(key1).digest()
+
+        print("Key:", key1.hex())
+        print("Digest:", dig.hex())
+
+
+        # Square free factorization to recover the auth key
+        # print(square_free_factorization(f))
 
         # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
         disturb_bytes = bytes.fromhex(disturb_hex)
 
+        """
         for i in range(32 * 8): # 32 bytes * 8 bits per byte
             shifted_disturb = int.from_bytes(disturb_bytes, byteorder='big') << i
             shifted_disturb_bytes = shifted_disturb.to_bytes(32, byteorder='big')
@@ -124,6 +171,7 @@ def bit_flip_attack():
         privkey = PrivateKey.from_hex(privkey_bytes.hex())
         print("Private Key:", privkey.to_hex())
         print("Flag:", get_flag(tn, privkey.to_hex()))
+        """
         
 if __name__ == "__main__":
     bit_flip_attack()

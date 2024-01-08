@@ -13,11 +13,11 @@ from server_config import flag
 # Signing key
 PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 # Generate a random AES-GCM hash key
-header = b""
+aad = b''
 key = get_random_bytes(16)
 # Init the cypher
 cipher = AES.new(key, AES.MODE_GCM)
-cipher.update(header)
+cipher.update(aad)
 nonce = b64encode(cipher.nonce).decode('utf-8')
 # TODO: 2 Cyphertexts, same nonce
 # Use AAD?
@@ -38,6 +38,10 @@ class FlagSigner:
     # TODO: Enable flagsigner to generate two different messages
     def get_pubkey(self):
         return self.pub.format().hex()
+    
+    # TODO: Test function: Remove
+    def get_hashkey(self):
+        return key.hex()
 
     def sign(self, data):
         # Enclave takes in an encrypted private key for signing
@@ -64,14 +68,14 @@ class FlagSigner:
 # GCM encrypt - build the encryption cypher after initialization.
 def encrypt(pt):
     encrypt_cipher = AES.new(key, AES.MODE_GCM, nonce = cipher.nonce)
-    encrypt_cipher.update(header)
+    encrypt_cipher.update(aad)
     return encrypt_cipher.encrypt_and_digest(pt)
 
 # GCM decrypt
-def decrypt(ct_bytes, tag_bytes):
-    ct = b64encode(bytes.fromhex(ct_bytes)).decode('utf-8')
+def decrypt(ct_hex, tag_hex):
+    ct = b64encode(bytes.fromhex(ct_hex)).decode('utf-8')
     ct = base64.b64decode(ct)
-    tag = b64encode(bytes.fromhex(tag_bytes)).decode('utf-8')
+    tag = b64encode(bytes.fromhex(tag_hex)).decode('utf-8')
     tag = base64.b64decode(tag)
     decrypt_cipher = AES.new(key, AES.MODE_GCM, nonce=cipher.nonce)
     return decrypt_cipher.decrypt_and_verify(ct, tag)
@@ -110,6 +114,8 @@ def serve():
                 write({'message': signer.encrypt(msg)})
             elif msg['method'] == 'get_flag':
                 write({'message': signer.get_flag(msg)})
+            elif msg['method'] == 'get_hashkey':
+                write({'message': signer.get_hashkey()})
             else:
                 write({'error': 'Invalid method'})
 
