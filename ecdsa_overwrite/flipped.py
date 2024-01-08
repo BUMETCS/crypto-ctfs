@@ -13,8 +13,9 @@ from server_config import flag
 # Signing key
 PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 # Generate a random AES-GCM hash key
-header = b"header"
+header = b""
 key = get_random_bytes(16)
+# Init the cypher
 cipher = AES.new(key, AES.MODE_GCM)
 cipher.update(header)
 nonce = b64encode(cipher.nonce).decode('utf-8')
@@ -60,9 +61,11 @@ class FlagSigner:
 
         raise Exception("Private key is not valid")
 
-# GCM encrypt
+# GCM encrypt - build the encryption cypher after initialization.
 def encrypt(pt):
-    return cipher.encrypt_and_digest(pt)
+    encrypt_cipher = AES.new(key, AES.MODE_GCM, nonce = cipher.nonce)
+    encrypt_cipher.update(header)
+    return encrypt_cipher.encrypt_and_digest(pt)
 
 # GCM decrypt
 def decrypt(ct_bytes, tag_bytes):

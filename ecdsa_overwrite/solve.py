@@ -4,9 +4,6 @@ from telnetlib import Telnet
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from server_config import flag
 
-aad = b''
-nonce = b'\x00' * 12
-
 HOST = ("127.0.0.1", 4444)
 CURVE_ORDER_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 GENERATOR_X = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
@@ -34,7 +31,7 @@ def get_encrypted_pk(tn: Telnet):
     """Get the encrypted private key from the server."""
     write(tn, {'method': 'get_encrypted_pk'})
     response = read(tn)
-    # print(response);
+    print(response);
     print("Encrypted Private Key:", response.get('ct'), "Tag:", response.get('tag'))
 
     return response.get('ct'), response.get('tag')
@@ -78,10 +75,16 @@ def bit_flip_attack():
         encrypted_pk, pk_tag = get_encrypted_pk(tn)
 
         # Get the encrypted private key a second time to have the server generate two encryptions with the same nonce
-        # encrypted_pk_diff = get_encrypted_pk(tn)
+        encrypted_pk_diff, pk_tag_diff = get_encrypted_pk(tn)
 
-        # Decrypt the hashkey
-        
+        # a0 || a1 || c0 || c1 || c2 || (len(AD) || len(C)) || t
+        # Get the hashkey
+        xor_result = bytes(a ^ b for a, b in zip(bytes.fromhex(encrypted_pk), bytes.fromhex(encrypted_pk_diff)))
+        print("XOR'd cts:", xor_result.hex())
+
+        # Blank associated data
+        associated_data = b''
+        print(sage.kronecker_symbol(3,5))
 
         # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
@@ -95,6 +98,7 @@ def bit_flip_attack():
             flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)]))
             
             # Sign a message with the disturbed private key
+            # TODO: Pass the mac check
             sig = sign(tn, flip_priv.to_hex(), pk_tag)
             # print("Signature:", sig)
 

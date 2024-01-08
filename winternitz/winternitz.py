@@ -1,5 +1,6 @@
 import json
 import hashlib
+from Crypto.Hash import RIPEMD160
 from os import urandom
 from binascii import unhexlify, hexlify
 from server_config import flag
@@ -20,9 +21,21 @@ class Signer:
 
 def random_key(n=32):
     return hexlify(urandom(n))    
+
+def prehash(data):
+    """Hash the given data using RIPEMD160 and return the hex."""
+    h = RIPEMD160.new()
+    h.update(data)
+    return h.hexdigest()
+
+def prehashb(data):
+    """Hash the given data using RIPEMD160 and return the bytes."""
+    h = RIPEMD160.new()
+    h.update(data)
+    return h.digest()
     
 def hash(data):
-    """Hash the given data using SHA-256 and return the bytes."""
+    """Hash the given data using SHA-256 and return the hex."""
     return hashlib.sha256(data.encode()).hexdigest()
 
 def hashb(data):
@@ -44,26 +57,29 @@ def winternitz_keygen(w=8):
     return priv, pub
 
 def winternitz_sign(priv, message):
-    """Sign a message using a Winternitz private key (no checksum)"""    
+    """Sign a message using a Winternitz private key (no checksum)""" 
     signature = []
     # No checksum for now.
-    bin_msg = unhexlify(message)
-
+    bin_msg = prehashb(unhexlify(message))
+    # Pad the message to 32 bytes.
+    bin_msg = bin_msg.ljust(32, b'\x00')
     # Weak winternitz implementation: reveals s = H^m(priv) as signature
     for y in range(len(priv)):
         s = priv[y]    
         for _ in range(ord(bin_msg[y:y+1])):
             s = hash(s)
         signature.append(s)
+
     return signature
 
 def winternitz_verify(message, signature, pub):
     # Verify message content
-    success_message = "{'admin': true}".encode().hex() 
+    auth_msg = "{'admin': true}"
+    success_message = prehash(auth_msg.encode())
     success_message = success_message.ljust(64, '0')
     if message != success_message:
         raise Exception("Invalid message content received: " + message + ". Should be " + success_message)
-
+    
     verify = []
     bin_msg = unhexlify(message)
     
