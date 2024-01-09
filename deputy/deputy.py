@@ -7,7 +7,6 @@ import sqlite3
 app = Flask(__name__)
 key = get_random_bytes(16)  # AES-GCM Key
 
-
 def encrypt_data_without_aad(data):
     cipher = AES.new(key, AES.MODE_GCM)
     cipher.update(b'')
@@ -63,10 +62,29 @@ def get_decrypted_address_without_aad(username):
     encrypted_address = get_encrypted_address(username)
     return decrypt_data_without_aad(encrypted_address) if encrypted_address else "User not found"
 
+def write(data: dict):
+    print(json.dumps(data))
+
+def read():
+    try:
+        return json.loads(input())
+    except EOFError:
+        exit(0)
+
 WELCOME="""
 Welcome to the signing session! Line up to get your digital autograph.
 Please do not disturb the signer. Only the signer can enter backstage.
 """
 
-if __name__ == '__main__':
-    pass
+def serve():
+    write({'message': WELCOME})
+
+    while True:
+        try: 
+            msg = read()
+
+        except Exception as e:
+            write({'error': repr(e)})
+
+if __name__ == "__main__": 
+    serve()

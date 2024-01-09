@@ -18,7 +18,7 @@ key = get_random_bytes(16)
 # Init the cypher
 cipher = AES.new(key, AES.MODE_GCM)
 cipher.update(aad)
-# Nonce to imitate repeated nonce
+# Fixed nonce
 nonce = b'\x00' * 10 + b'\x01'
 
 class FlagSigner:

@@ -13,8 +13,8 @@ HOST = ("127.0.0.1", 4444)
 CURVE_ORDER_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 GENERATOR_X = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 GENERATOR_Y = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
-
-repeated_nonce = b'\x00' * 10 + b'\x01'
+BLOCK_SIZE = 16
+# TODO: Remove repeated_nonce = b'\x00' * 10 + b'\x01'
 
 def read(tn: Telnet) -> dict:
     msg = tn.read_until(b"\n")
@@ -29,7 +29,6 @@ def get_pubkey(tn: Telnet):
     print(welcome.get('message'))
     write(tn, {'method': 'get_pubkey'})
     response = read(tn)
-    # print(response)
     print("Public Key:", response.get('message'))
 
     return response.get('message')
@@ -69,6 +68,23 @@ def negate_point(public_key):
     negated_y = (-y) % CURVE_ORDER_P
     return PublicKey.from_point(x, negated_y)
 
+def forge_tag(legit_ct, ct_tag, chosen_ct, hashkey):
+    forged_tag = bytes_to_poly(ct_tag)
+    num_blocks = len(legit_ct) // BLOCK_SIZE + 1
+    hashkey_poly = bytes_to_poly(hashkey)
+
+    # Subtract c blocks
+    # TODO: Check the exponentiation
+    for i in range(0, len(legit_ct), 16):
+        forged_tag -= bytes_to_poly(legit_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16 - 1)
+
+    # Re-add c' blocks
+    for i in range(0, len(chosen_ct), 16):
+        forged_tag += bytes_to_poly(chosen_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16 - 1)
+
+    return chosen_ct, poly_to_bytes(forged_tag)
+
+
 """
 Performs an attack by flipping each bit of the private key
 We can verify the signature of the 'disturbed' private key with modified public keys to
@@ -90,6 +106,7 @@ def bit_flip_attack():
 
         # Convert cyphertext + aad to polynomial
         # Pad the ciphertext to be a multiple of 8 bytes
+        # Here, 48 bytes = 3 chunks of 16 bytes
         ct1 = bytes.fromhex(encrypted_pk)
         ct1 += b'\x00' * (-(len(ct1)) % 8)
         tag1 = bytes.fromhex(pk_tag)
@@ -99,11 +116,15 @@ def bit_flip_attack():
         tag2 = bytes.fromhex(pk_tag_diff)
 
         # Convert each of the 16 bytes of ct1 into polynomials (3 chunks of 16 in total)
+        # Afterwards, construct the tags symbolically as an evaluation of the polynomial t0 = a0*h^6 + a1*h^5 + c0*h^4 + c1*h^3 + c2*h^2 + l0*h + s
         # Expected to be a degree 3 poly
         f = 0
         for i in range(0, len(ct1), 16):
             f *= x
             f += bytes_to_poly(ct1[i:i + 16]) + bytes_to_poly(ct2[i:i + 16])
+            print(ct1[i:i + 16].hex())
+            print(ct2[i:i + 16].hex())
+            print(f)
         f *= x * x
         f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
         print("Equation: ", f)
@@ -119,21 +140,20 @@ def bit_flip_attack():
             aeskey1 = dig[16:32]
             print("AES Key:", aeskey1.hex())
 
-        # Use hashkey to forge MACS for ciphertexts
-        aad = b''
-        # Init the cypher
+        # Test: Init the cypher
+        # aad = b''
         # cipher = AES.new(bytes_root, AES.MODE_GCM, nonce = repeated_nonce)
         # cipher.update(aad)
-
-        # Flip bits of the key to get the flag
-        disturb_hex = '00' * 31 + '01' # LSB
-        disturb_bytes = bytes.fromhex(disturb_hex)
 
         #ct = b64encode(bytes.fromhex(encrypted_pk)).decode('utf-8')
         #ct = base64.b64decode(ct)
         #tag = b64encode(bytes.fromhex(pk_tag)).decode('utf-8')
         #tag = base64.b64decode(tag)
         #cipher.decrypt_and_verify(ct, tag)
+
+        # Flip bits of the key to get the flag
+        disturb_hex = '00' * 31 + '01' # LSB
+        disturb_bytes = bytes.fromhex(disturb_hex)
 
         """
         for i in range(32 * 8): # 32 bytes * 8 bits per byte
@@ -144,7 +164,8 @@ def bit_flip_attack():
             flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)]))
             
             # Sign a message with the disturbed private key
-            # TODO: Pass the mac check
+            # Use hashkey to forge MACs for ciphertexts
+            forge_tag(ct1, tag1, flip_priv, hashkey)
             sig = sign(tn, flip_priv.to_hex(), pk_tag)
             # print("Signature:", sig)
 
