@@ -82,6 +82,5 @@ def serve():
         except Exception as e:
             write({'error': repr(e)})
 
-# TODO: handle connections per socket as opposed to running while True?
 if __name__ == "__main__": 
     serve()
