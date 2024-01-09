@@ -4,14 +4,17 @@ import base64
 import json
 from hashlib import sha256, sha512
 from coincurve import PublicKey, verify_signature, PrivateKey
+from Crypto.Cipher import AES
 from telnetlib import Telnet
 from server_config import flag
+from base64 import b64encode
 
 HOST = ("127.0.0.1", 4444)
 CURVE_ORDER_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 GENERATOR_X = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 GENERATOR_Y = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
-BLOCK_SIZE = 16
+
+repeated_nonce = b'\x00' * 10 + b'\x01'
 
 def read(tn: Telnet) -> dict:
     msg = tn.read_until(b"\n")
@@ -35,7 +38,7 @@ def get_encrypted_pk(tn: Telnet):
     """Get the encrypted private key from the server."""
     write(tn, {'method': 'get_encrypted_pk'})
     response = read(tn)
-    print(response);
+    # print(response);
     print("Encrypted Private Key:", response.get('ct'), "Tag:", response.get('tag'))
 
     return response.get('ct'), response.get('tag')
@@ -66,12 +69,6 @@ def negate_point(public_key):
     negated_y = (-y) % CURVE_ORDER_P
     return PublicKey.from_point(x, negated_y)
 
-def square_free_factorization(f):
-    """
-    Returns the square free factorization of f
-    """
-    pass
-
 """
 Performs an attack by flipping each bit of the private key
 We can verify the signature of the 'disturbed' private key with modified public keys to
@@ -84,7 +81,6 @@ def bit_flip_attack():
     with Telnet(*HOST) as tn:
         pk = get_pubkey(tn)
         pk = PublicKey(bytes.fromhex(pk))
-        privkey=""
         
         # Get the encrypted private key
         encrypted_pk, pk_tag = get_encrypted_pk(tn)
@@ -95,46 +91,49 @@ def bit_flip_attack():
         # Convert cyphertext + aad to polynomial
         # Pad the ciphertext to be a multiple of 8 bytes
         ct1 = bytes.fromhex(encrypted_pk)
-        ct1 += b'\x00' * ((-len(ct1)) % 8)
+        ct1 += b'\x00' * (-(len(ct1)) % 8)
         tag1 = bytes.fromhex(pk_tag)
 
         ct2 = bytes.fromhex(encrypted_pk_diff)
-        ct2 += b'\x00' * ((-len(ct2)) % 8)
-
+        ct2 += b'\x00' * (-(len(ct2)) % 8)
         tag2 = bytes.fromhex(pk_tag_diff)
 
-        print("Ciphertext 1:", ct1)
-        print("Ciphertext 2:", ct2)
-
-        # Convert each of the 16 bytes of ct1 into polynomials
+        # Convert each of the 16 bytes of ct1 into polynomials (3 chunks of 16 in total)
+        # Expected to be a degree 3 poly
         f = 0
         for i in range(0, len(ct1), 16):
             f *= x
             f += bytes_to_poly(ct1[i:i + 16]) + bytes_to_poly(ct2[i:i + 16])
         f *= x * x
         f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
-        print("F: ", f)
+        print("Equation: ", f)
 
         print("Actual Hashkey: ", get_hashkey(tn))
+        # Roots to recover the hashkey
         for root, _ in f.roots():
             bytes_root = poly_to_bytes(root)
             print("Root:", bytes_root)
             print("Hex Root:", bytes_root.hex())
-
-        for root, _ in f.roots():
             key1 = sha256(poly_to_bytes(root)).digest()
             dig = sha512(key1).digest()
+            aeskey1 = dig[16:32]
+            print("AES Key:", aeskey1.hex())
 
-        print("Key:", key1.hex())
-        print("Digest:", dig.hex())
-
-
-        # Square free factorization to recover the auth key
-        # print(square_free_factorization(f))
+        # Use hashkey to forge MACS for ciphertexts
+        aad = b''
+        # Init the cypher
+        # cipher = AES.new(bytes_root, AES.MODE_GCM, nonce = repeated_nonce)
+        # cipher.update(aad)
 
         # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
         disturb_bytes = bytes.fromhex(disturb_hex)
+
+        #ct = b64encode(bytes.fromhex(encrypted_pk)).decode('utf-8')
+        #ct = base64.b64decode(ct)
+        #tag = b64encode(bytes.fromhex(pk_tag)).decode('utf-8')
+        #tag = base64.b64decode(tag)
+        #cipher.decrypt_and_verify(ct, tag)
 
         """
         for i in range(32 * 8): # 32 bytes * 8 bits per byte

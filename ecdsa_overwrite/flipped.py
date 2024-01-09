@@ -18,9 +18,8 @@ key = get_random_bytes(16)
 # Init the cypher
 cipher = AES.new(key, AES.MODE_GCM)
 cipher.update(aad)
-nonce = b64encode(cipher.nonce).decode('utf-8')
-# TODO: 2 Cyphertexts, same nonce
-# Use AAD?
+# Nonce to imitate repeated nonce
+nonce = b'\x00' * 10 + b'\x01'
 
 class FlagSigner:
     def __init__(self, flag):
@@ -122,6 +121,5 @@ def serve():
         except Exception as e:
             write({'error': repr(e)})
 
-# TODO: handle connections per socket as opposed to running while True?
 if __name__ == "__main__": 
     serve()
