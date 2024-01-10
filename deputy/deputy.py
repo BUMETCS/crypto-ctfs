@@ -1,24 +1,21 @@
-from flask import Flask, request, jsonify
 from Crypto.Cipher import AES
 from Crypto.Random import get_random_bytes
 import json
 import sqlite3
 
-app = Flask(__name__)
 key = get_random_bytes(16)  # AES-GCM Key
 
 def encrypt_data_without_aad(data):
     cipher = AES.new(key, AES.MODE_GCM)
     cipher.update(b'')
     ciphertext, tag = cipher.encrypt_and_digest(data.encode())
-    return json.dumps({'ciphertext': ciphertext.hex(), 'tag': tag.hex(), 'nonce': cipher.nonce.hex()})
+    return ciphertext.hex(), tag.hex(), cipher.nonce.hex()
 
-def decrypt_data_without_aad(encrypted_data):
+def decrypt_data_without_aad(data):
     try:
-        b = json.loads(encrypted_data)
-        cipher = AES.new(key, AES.MODE_GCM, nonce=bytes.fromhex(b['nonce']))
+        cipher = AES.new(key, AES.MODE_GCM, nonce=bytes.fromhex(data['nonce']))
         cipher.update(b'')
-        return cipher.decrypt_and_verify(bytes.fromhex(b['ciphertext']), bytes.fromhex(b['tag'])).decode()
+        return cipher.decrypt_and_verify(bytes.fromhex(data['ciphertext']), bytes.fromhex(data['tag'])).decode()
     except Exception as e:
         return f"Decryption failed: {e}"
 
@@ -29,7 +26,9 @@ def setup_database():
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY,
             username TEXT,
-            address_encrypted BLOB
+            address_encrypted BLOB,
+            tag TEXT,
+            nonce TEXT
         )
     ''')
     conn.commit()
@@ -38,8 +37,9 @@ def setup_database():
 def insert_user(username, address):
     conn = sqlite3.connect('users.db')
     cursor = conn.cursor()
-    encrypted_address = encrypt_data_without_aad(address)
-    cursor.execute('INSERT INTO users (username, address_encrypted) VALUES (?, ?)', (username, encrypted_address))
+    encrypted_address, tag, nonce = encrypt_data_without_aad(address)
+    cursor.execute('INSERT INTO users (username, address_encrypted, tag, nonce) VALUES (?, ?, ?, ?)', 
+               (username, encrypted_address, tag, nonce))
     conn.commit()
     conn.close()
 
@@ -53,14 +53,18 @@ def update_address(username, new_encrypted_address):
 def get_encrypted_address(username):
     conn = sqlite3.connect('users.db')
     cursor = conn.cursor()
-    cursor.execute('SELECT address_encrypted FROM users WHERE username = ?', (username,))
+    cursor.execute('SELECT address_encrypted, tag, nonce FROM users WHERE username = ?', (username,))
     result = cursor.fetchone()
     conn.close()
-    return result[0] if result else None
+    return result if result else (None, None, None)
 
 def get_decrypted_address_without_aad(username):
-    encrypted_address = get_encrypted_address(username)
-    return decrypt_data_without_aad(encrypted_address) if encrypted_address else "User not found"
+    encrypted_data = get_encrypted_address(username)
+    if encrypted_data == (None, None, None):
+        return "User not found"
+
+    encrypted_address, tag, nonce = encrypted_data
+    return decrypt_data_without_aad({'ciphertext': encrypted_address, 'tag': tag, 'nonce': nonce})
 
 def write(data: dict):
     print(json.dumps(data))
@@ -72,8 +76,7 @@ def read():
         exit(0)
 
 WELCOME="""
-Welcome to the signing session! Line up to get your digital autograph.
-Please do not disturb the signer. Only the signer can enter backstage.
+WIP
 """
 
 def serve():
@@ -82,6 +85,17 @@ def serve():
     while True:
         try: 
             msg = read()
+
+            if msg['method'] == 'insert':
+                insert_user(msg['username'], msg['address'])
+                write({'message': 'User inserted'})
+            elif msg['method'] == 'update':
+                update_address(msg['username'], msg['address'])
+                write({'message': 'Address updated'})
+            elif msg['method'] == 'get':
+                write({'message': get_decrypted_address_without_aad(msg['username'])})
+            else:
+                write({'error': 'Invalid method'})
 
         except Exception as e:
             write({'error': repr(e)})

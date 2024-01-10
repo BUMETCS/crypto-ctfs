@@ -73,16 +73,16 @@ def forge_tag(legit_ct, ct_tag, chosen_ct, hashkey):
     num_blocks = len(legit_ct) // BLOCK_SIZE + 1
     hashkey_poly = bytes_to_poly(hashkey)
 
-    # Subtract c blocks
-    # TODO: Check the exponentiation
+    # Subtract c blocks, according to the the positioning of the c blocks (e.g. c_0 should be hashkey^4, etc.)
+    # Since there are 3 blocks, we subtract out the c_0 to c_2 terms and re-add the c' terms
     for i in range(0, len(legit_ct), 16):
-        forged_tag -= bytes_to_poly(legit_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16 - 1)
+        forged_tag -= bytes_to_poly(legit_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
 
     # Re-add c' blocks
     for i in range(0, len(chosen_ct), 16):
-        forged_tag += bytes_to_poly(chosen_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16 - 1)
+        forged_tag += bytes_to_poly(chosen_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
 
-    return chosen_ct, poly_to_bytes(forged_tag)
+    return poly_to_bytes(forged_tag)
 
 
 """
@@ -122,8 +122,9 @@ def bit_flip_attack():
         for i in range(0, len(ct1), 16):
             f *= x
             f += bytes_to_poly(ct1[i:i + 16]) + bytes_to_poly(ct2[i:i + 16])
-            print(ct1[i:i + 16].hex())
-            print(ct2[i:i + 16].hex())
+            print(bytes_to_poly(ct1[i:i + 16]))
+            # XOR the two ct1, ct2 together
+            print(bytes([_a ^ _b for _a, _b in zip(ct1[i:i + 16], ct2[i:i + 16])]))
             print(f)
         f *= x * x
         f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
@@ -140,17 +141,6 @@ def bit_flip_attack():
             aeskey1 = dig[16:32]
             print("AES Key:", aeskey1.hex())
 
-        # Test: Init the cypher
-        # aad = b''
-        # cipher = AES.new(bytes_root, AES.MODE_GCM, nonce = repeated_nonce)
-        # cipher.update(aad)
-
-        #ct = b64encode(bytes.fromhex(encrypted_pk)).decode('utf-8')
-        #ct = base64.b64decode(ct)
-        #tag = b64encode(bytes.fromhex(pk_tag)).decode('utf-8')
-        #tag = base64.b64decode(tag)
-        #cipher.decrypt_and_verify(ct, tag)
-
         # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
         disturb_bytes = bytes.fromhex(disturb_hex)
@@ -165,8 +155,8 @@ def bit_flip_attack():
             
             # Sign a message with the disturbed private key
             # Use hashkey to forge MACs for ciphertexts
-            forge_tag(ct1, tag1, flip_priv, hashkey)
-            sig = sign(tn, flip_priv.to_hex(), pk_tag)
+            forged_tag = forge_tag(ct1, tag1, flip_priv, hashkey)
+            sig = sign(tn, flip_priv.to_hex(), forged_tag)
             # print("Signature:", sig)
 
             generator_point = PublicKey.from_point(GENERATOR_X, GENERATOR_Y)
