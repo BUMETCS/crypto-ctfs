@@ -22,6 +22,10 @@ def decrypt_data_without_aad(data):
 def setup_database():
     conn = sqlite3.connect('users.db')
     cursor = conn.cursor()
+    
+    # Drop the existing table if it exists
+    cursor.execute('DROP TABLE IF EXISTS users')
+
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY,
@@ -81,6 +85,7 @@ WIP
 
 def serve():
     write({'message': WELCOME})
+    setup_database()
 
     while True:
         try: 
@@ -92,7 +97,9 @@ def serve():
             elif msg['method'] == 'update':
                 update_address(msg['username'], msg['address'])
                 write({'message': 'Address updated'})
-            elif msg['method'] == 'get':
+            elif msg['method'] == 'get_encrypted':
+                write({'message': get_encrypted_address(msg['username'])})
+            elif msg['method'] == 'get_decrypted':
                 write({'message': get_decrypted_address_without_aad(msg['username'])})
             else:
                 write({'error': 'Invalid method'})
