@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import datetime
+import sys
 
 from base64 import b64encode
 from coincurve import PublicKey, PrivateKey
@@ -19,7 +20,7 @@ key = get_random_bytes(16)
 cipher = AES.new(key, AES.MODE_GCM)
 cipher.update(aad)
 # Fixed nonce
-nonce = b'\x00' * 10 + b'\x01'
+nonce = cipher.nonce
 
 class FlagSigner:
     def __init__(self, flag):
@@ -33,13 +34,10 @@ class FlagSigner:
         ct_bytes, tag_bytes = encrypt(self.priv.secret + str(current_time).encode())
         return ct_bytes.hex(), tag_bytes.hex()
     
-    # TODO: Allow users to sign messages with the same nonce
-    # TODO: Enable flagsigner to generate two different messages
     def get_pubkey(self):
         return self.pub.format().hex()
-    
-    # TODO: Test function: Remove
-    def get_hashkey(self):
+
+    def get_rootkey(self):
         return key.hex()
 
     def sign(self, data):
@@ -51,6 +49,8 @@ class FlagSigner:
         # Enclave will decrypt the encrypted private key (using the AES-GCM hash key) 
         # and sign the message 
         secret = decrypt(encrypted_privkey, data['tag'])
+        # Strip off everything after the 32nd byt to extract the private key
+        secret = secret[:32]
         
         decrypted_privkey = PrivateKey(secret)
         sig = decrypted_privkey.sign(message)
@@ -66,7 +66,7 @@ class FlagSigner:
 
 # GCM encrypt - build the encryption cypher after initialization.
 def encrypt(pt):
-    encrypt_cipher = AES.new(key, AES.MODE_GCM, nonce = cipher.nonce)
+    encrypt_cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
     encrypt_cipher.update(aad)
     return encrypt_cipher.encrypt_and_digest(pt)
 
@@ -74,9 +74,11 @@ def encrypt(pt):
 def decrypt(ct_hex, tag_hex):
     ct = b64encode(bytes.fromhex(ct_hex)).decode('utf-8')
     ct = base64.b64decode(ct)
+    print(ct.hex(), file=sys.stderr)
     tag = b64encode(bytes.fromhex(tag_hex)).decode('utf-8')
     tag = base64.b64decode(tag)
-    decrypt_cipher = AES.new(key, AES.MODE_GCM, nonce=cipher.nonce)
+    print(tag.hex(), file=sys.stderr)
+    decrypt_cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
     return decrypt_cipher.decrypt_and_verify(ct, tag)
 
 def write(data: dict):
@@ -113,8 +115,8 @@ def serve():
                 write({'message': signer.encrypt(msg)})
             elif msg['method'] == 'get_flag':
                 write({'message': signer.get_flag(msg)})
-            elif msg['method'] == 'get_hashkey':
-                write({'message': signer.get_hashkey()})
+            elif msg['method'] == 'get_rootkey':
+                write({'message': signer.get_rootkey()})
             else:
                 write({'error': 'Invalid method'})
 

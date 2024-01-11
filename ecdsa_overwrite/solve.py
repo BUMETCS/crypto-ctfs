@@ -54,8 +54,8 @@ def get_flag(tn: Telnet, priv_key):
     response = read(tn)
     return response.get('message')
 
-def get_hashkey(tn: Telnet):
-    write(tn, {'method': 'get_hashkey'})
+def get_rootkey(tn: Telnet):
+    write(tn, {'method': 'get_rootkey'})
     response = read(tn)
     return response.get('message')
 
@@ -77,13 +77,9 @@ def forge_tag(legit_ct, ct_tag, chosen_ct, hashkey):
     # Since there are 3 blocks, we subtract out the c_0 to c_2 terms and re-add the c' terms
     for i in range(0, len(legit_ct), 16):
         forged_tag -= bytes_to_poly(legit_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
-
-    # Re-add c' blocks
-    for i in range(0, len(chosen_ct), 16):
         forged_tag += bytes_to_poly(chosen_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
 
     return poly_to_bytes(forged_tag)
-
 
 """
 Performs an attack by flipping each bit of the private key
@@ -118,45 +114,49 @@ def bit_flip_attack():
         # Convert each of the 16 bytes of ct1 into polynomials (3 chunks of 16 in total)
         # Afterwards, construct the tags symbolically as an evaluation of the polynomial t0 = a0*h^6 + a1*h^5 + c0*h^4 + c1*h^3 + c2*h^2 + l0*h + s
         # Expected to be a degree 3 poly
+
+        # Construct a list of the coefficients
         f = 0
         for i in range(0, len(ct1), 16):
             f *= x
             f += bytes_to_poly(ct1[i:i + 16]) + bytes_to_poly(ct2[i:i + 16])
-            print(bytes_to_poly(ct1[i:i + 16]))
-            # XOR the two ct1, ct2 together
-            print(bytes([_a ^ _b for _a, _b in zip(ct1[i:i + 16], ct2[i:i + 16])]))
-            print(f)
         f *= x * x
         f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
         print("Equation: ", f)
 
-        print("Actual Hashkey: ", get_hashkey(tn))
         # Roots to recover the hashkey
         for root, _ in f.roots():
-            bytes_root = poly_to_bytes(root)
-            print("Root:", bytes_root)
-            print("Hex Root:", bytes_root.hex())
-            key1 = sha256(poly_to_bytes(root)).digest()
-            dig = sha512(key1).digest()
-            aeskey1 = dig[16:32]
-            print("AES Key:", aeskey1.hex())
+            hashkey = poly_to_bytes(root)
+
+        # DEBUG: Feed key to AES ECB and encrypting all 0 block to assert we have the right hashkey
+        key_cipher = AES.new(bytes.fromhex(get_rootkey(tn)), AES.MODE_ECB)
+        key = key_cipher.encrypt(b'\x00' * 16)
+        assert(hashkey.hex() == key.hex())
+
+        # DEBUG: Forging a tag for the second ciphertext should work
+        forged_tag = forge_tag(ct1, tag1, ct2, hashkey)
+        assert(forged_tag.hex() == tag2.hex())
 
         # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
         disturb_bytes = bytes.fromhex(disturb_hex)
 
-        """
         for i in range(32 * 8): # 32 bytes * 8 bits per byte
             shifted_disturb = int.from_bytes(disturb_bytes, byteorder='big') << i
             shifted_disturb_bytes = shifted_disturb.to_bytes(32, byteorder='big')
             flip = shifted_disturb_bytes.ljust(32,b'\0')
+            # Pad with 0's afterwards until length of ct1
+            flip = flip.ljust(len(ct1), b'\0')
             # Enclave will decrypt the private key and sign the message (using the flipped bit)
-            flip_priv = PrivateKey(bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)]))
+            encrypted_flip_priv = bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)])
             
+            print("Encrypted Flip Priv:", encrypted_flip_priv.hex())
+
             # Sign a message with the disturbed private key
             # Use hashkey to forge MACs for ciphertexts
-            forged_tag = forge_tag(ct1, tag1, flip_priv, hashkey)
-            sig = sign(tn, flip_priv.to_hex(), forged_tag)
+            forged_tag = forge_tag(ct1, tag1, encrypted_flip_priv, hashkey)
+            print("Forged Tag:", forged_tag.hex())
+            sig = sign(tn, encrypted_flip_priv.hex(), forged_tag.hex())
             # print("Signature:", sig)
 
             generator_point = PublicKey.from_point(GENERATOR_X, GENERATOR_Y)
@@ -181,7 +181,6 @@ def bit_flip_attack():
         privkey = PrivateKey.from_hex(privkey_bytes.hex())
         print("Private Key:", privkey.to_hex())
         print("Flag:", get_flag(tn, privkey.to_hex()))
-        """
         
 if __name__ == "__main__":
     bit_flip_attack()
