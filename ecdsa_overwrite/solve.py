@@ -14,7 +14,6 @@ CURVE_ORDER_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC
 GENERATOR_X = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 GENERATOR_Y = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
 BLOCK_SIZE = 16
-# TODO: Remove repeated_nonce = b'\x00' * 10 + b'\x01'
 
 def read(tn: Telnet) -> dict:
     msg = tn.read_until(b"\n")
@@ -68,18 +67,62 @@ def negate_point(public_key):
     negated_y = (-y) % CURVE_ORDER_P
     return PublicKey.from_point(x, negated_y)
 
-def forge_tag(legit_ct, ct_tag, chosen_ct, hashkey):
-    forged_tag = bytes_to_poly(ct_tag)
-    num_blocks = len(legit_ct) // BLOCK_SIZE + 1
+def forge_tag(tn, ct1, ct_1_tag, ct2, ct_2_tag, chosen_ct):
+    # Convert cyphertext + aad to polynomial
+    # Pad the ciphertext to be a multiple of 8 bytes
+    # Here, 48 bytes = 3 chunks of 16 bytes
+    encrypted_key_1 = bytes.fromhex(ct1)
+    encrypted_key_1 += b'\x00' * (-(len(encrypted_key_1)) % 8)
+    tag1 = bytes.fromhex(ct_1_tag)
+
+    encrypted_key_2 = bytes.fromhex(ct2)
+    encrypted_key_2 += b'\x00' * (-(len(encrypted_key_2)) % 8)
+    tag2 = bytes.fromhex(ct_2_tag)
+
+    # Convert each of the 16 bytes of ct1 into polynomials (3 chunks of 16 in total)
+    # Afterwards, construct the tags symbolically as an evaluation of the polynomial t0 = a0*h^6 + a1*h^5 + c0*h^4 + c1*h^3 + c2*h^2 + l0*h + s
+    # Expected to be a degree 3 poly
+    # Construct a list of the coefficients
+    f = 0
+    for i in range(0, len(encrypted_key_1), 16):
+        f *= x
+        f += bytes_to_poly(encrypted_key_1[i:i + 16]) + bytes_to_poly(encrypted_key_2[i:i + 16])
+    f *= x * x
+    f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
+    # print("Equation: ", f)
+
+    # Roots to recover the hashkey
+    for root, _ in f.roots():
+        hashkey = poly_to_bytes(root)
+
+    num_blocks = len(encrypted_key_1) // BLOCK_SIZE + 1
     hashkey_poly = bytes_to_poly(hashkey)
 
-    # Subtract c blocks, according to the the positioning of the c blocks (e.g. c_0 should be hashkey^4, etc.)
-    # Since there are 3 blocks, we subtract out the c_0 to c_2 terms and re-add the c' terms
-    for i in range(0, len(legit_ct), 16):
-        forged_tag -= bytes_to_poly(legit_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
-        forged_tag += bytes_to_poly(chosen_ct[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
+    # DEBUG: Forge the tag for the second ciphertext
+    """
+    debug_tag = bytes_to_poly(tag1)
+    for i in range(0, len(encrypted_key_1), 16):
+        debug_tag -= bytes_to_poly(encrypted_key_1[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
+        debug_tag += bytes_to_poly(encrypted_key_2[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
+    print("Debug Tag: ", debug_tag)
+    debug_tag = poly_to_bytes(debug_tag)
+    assert(debug_tag.hex() == ct_2_tag)
+    sign(tn, ct2, debug_tag.hex())
+    """
 
-    return poly_to_bytes(forged_tag)
+    # Subtract c blocks, according to the the positioning of the c blocks (e.g. c_0 should be hashkey^4, etc.)
+    # Since there are 3 blocks, we subtract out the c_0 to c_2 terms and re-add the c_0' to c_2' terms
+    encrypted_key_3 = chosen_ct
+    encrypted_key_3 += b'\x00' * (-(len(encrypted_key_3)) % 8)
+    forged_tag = bytes_to_poly(tag1)
+    for i in range(0, len(ct1), 16):
+        forged_tag -= bytes_to_poly(encrypted_key_1[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
+        forged_tag += bytes_to_poly(encrypted_key_3[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
+    # print("Forged Tag: ", forged_tag)
+    forged_tag = poly_to_bytes(forged_tag)
+    sign(tn, chosen_ct.hex(), forged_tag.hex())
+
+    return forged_tag
 
 """
 Performs an attack by flipping each bit of the private key
@@ -93,49 +136,14 @@ def bit_flip_attack():
     with Telnet(*HOST) as tn:
         pk = get_pubkey(tn)
         pk = PublicKey(bytes.fromhex(pk))
+
+        privkey = ''
         
         # Get the encrypted private key
         encrypted_pk, pk_tag = get_encrypted_pk(tn)
 
         # Get the encrypted private key a second time to have the server generate two encryptions with the same nonce
         encrypted_pk_diff, pk_tag_diff = get_encrypted_pk(tn)
-
-        # Convert cyphertext + aad to polynomial
-        # Pad the ciphertext to be a multiple of 8 bytes
-        # Here, 48 bytes = 3 chunks of 16 bytes
-        ct1 = bytes.fromhex(encrypted_pk)
-        ct1 += b'\x00' * (-(len(ct1)) % 8)
-        tag1 = bytes.fromhex(pk_tag)
-
-        ct2 = bytes.fromhex(encrypted_pk_diff)
-        ct2 += b'\x00' * (-(len(ct2)) % 8)
-        tag2 = bytes.fromhex(pk_tag_diff)
-
-        # Convert each of the 16 bytes of ct1 into polynomials (3 chunks of 16 in total)
-        # Afterwards, construct the tags symbolically as an evaluation of the polynomial t0 = a0*h^6 + a1*h^5 + c0*h^4 + c1*h^3 + c2*h^2 + l0*h + s
-        # Expected to be a degree 3 poly
-
-        # Construct a list of the coefficients
-        f = 0
-        for i in range(0, len(ct1), 16):
-            f *= x
-            f += bytes_to_poly(ct1[i:i + 16]) + bytes_to_poly(ct2[i:i + 16])
-        f *= x * x
-        f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
-        print("Equation: ", f)
-
-        # Roots to recover the hashkey
-        for root, _ in f.roots():
-            hashkey = poly_to_bytes(root)
-
-        # DEBUG: Feed key to AES ECB and encrypting all 0 block to assert we have the right hashkey
-        key_cipher = AES.new(bytes.fromhex(get_rootkey(tn)), AES.MODE_ECB)
-        key = key_cipher.encrypt(b'\x00' * 16)
-        assert(hashkey.hex() == key.hex())
-
-        # DEBUG: Forging a tag for the second ciphertext should work
-        forged_tag = forge_tag(ct1, tag1, ct2, hashkey)
-        assert(forged_tag.hex() == tag2.hex())
 
         # Flip bits of the key to get the flag
         disturb_hex = '00' * 31 + '01' # LSB
@@ -146,7 +154,7 @@ def bit_flip_attack():
             shifted_disturb_bytes = shifted_disturb.to_bytes(32, byteorder='big')
             flip = shifted_disturb_bytes.ljust(32,b'\0')
             # Pad with 0's afterwards until length of ct1
-            flip = flip.ljust(len(ct1), b'\0')
+            flip = flip.ljust(len(encrypted_pk), b'\0')
             # Enclave will decrypt the private key and sign the message (using the flipped bit)
             encrypted_flip_priv = bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)])
             
@@ -154,7 +162,7 @@ def bit_flip_attack():
 
             # Sign a message with the disturbed private key
             # Use hashkey to forge MACs for ciphertexts
-            forged_tag = forge_tag(ct1, tag1, encrypted_flip_priv, hashkey)
+            forged_tag = forge_tag(tn, encrypted_pk, pk_tag, encrypted_pk_diff, pk_tag_diff, encrypted_flip_priv)
             print("Forged Tag:", forged_tag.hex())
             sig = sign(tn, encrypted_flip_priv.hex(), forged_tag.hex())
             # print("Signature:", sig)
@@ -184,4 +192,3 @@ def bit_flip_attack():
         
 if __name__ == "__main__":
     bit_flip_attack()
-        
