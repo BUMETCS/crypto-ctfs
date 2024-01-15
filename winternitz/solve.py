@@ -91,6 +91,9 @@ def calculate_increments(signed_message, target_hex):
         increments.append(target_byte - signed_byte)
     return increments
 
+"""
+Since the Winternitz signature server doesn't use a checksum, let's forge a signature!
+"""
 def forge_signature_on_message(signature, increments, start_index, end_index):
     forged_sig = []
     for i, sig_component in enumerate(signature):
@@ -103,6 +106,12 @@ def forge_signature_on_message(signature, increments, start_index, end_index):
 def send_forged_message(tn, incremented_bytes, forged_sig):
     verify(tn, incremented_bytes, forged_sig)
 
+"""
+The signature server signs the prehash of whatever message we send it
+This complicates the signature forgery slightly, because we won't be able to directly forge a signature using a more arbitrary message
+(i.e. forging a signature on "{'admin': true}" using something more simple like "{'admin': aaaa}" won't work)
+We'll have to find a specific message for which every byte of the hash is less than the corresponding byte of the target hash
+"""
 def find_valid_message(target_hash):
     base_message = "Message"
     counter = 0

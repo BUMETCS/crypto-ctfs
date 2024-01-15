@@ -71,7 +71,6 @@ def forge_rogue_key(victim_pks):
 
     return rand_private_key, rogue_pk
 
-
 def rogue_key_attack():
     with Telnet(*HOST) as tn:
         pks = get_pks(tn)

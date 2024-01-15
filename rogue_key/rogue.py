@@ -51,7 +51,15 @@ def read():
         exit(0)
 
 WELCOME="""
-WIP
+You have been selected to be part of the signing committee for the new flag.
+Please register your public key with the server.
+
+The server will only accept signatures from the committee.
+
+Use the following methods:
+- register(pk): Register your public key with the server
+- verify(msg, sig): Verify an aggregate signature of a message
+- get_pks(): Get the list of all public keys from the server
 """
 
 def serve():

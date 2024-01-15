@@ -57,9 +57,8 @@ def winternitz_keygen(w=8):
     return priv, pub
 
 def winternitz_sign(priv, message):
-    """Sign a message using a Winternitz private key (no checksum)""" 
+    """Sign a message using a Winternitz private key""" 
     signature = []
-    # No checksum for now.
     bin_msg = prehashb(unhexlify(message))
     # Pad the message to 32 bytes.
     bin_msg = bin_msg.ljust(32, b'\x00')
@@ -73,7 +72,7 @@ def winternitz_sign(priv, message):
     return signature
 
 def winternitz_verify(message, signature, pub):
-    # Verify message content
+    """Verify a message using a Winternitz public key"""
     auth_msg = "{'admin': true}"
     success_message = prehash(auth_msg.encode())
     success_message = success_message.ljust(64, '0')
@@ -96,7 +95,6 @@ def winternitz_verify(message, signature, pub):
 
     return True
 
-
 def write(data: dict):
     print(json.dumps(data))
 
@@ -107,7 +105,11 @@ def read():
         exit(0)
 
 WELCOME="""
-WIP
+Welcome to Winter's Notary Service!
+We offer the following methods for you to use:
+- 'keygen': Generate a Winternitz keypair for you.
+- 'sign(msg)': Sign a message using a provided private key.
+- 'verify(msg)': Verify a message against the public key.
 """
 
 def serve():

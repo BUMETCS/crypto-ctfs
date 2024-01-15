@@ -45,11 +45,11 @@ def sign(tn: Telnet, encrypted_privkey, pk_tag):
     """Causes the server to sign a message with a disturbed private key."""
     write(tn, {'method': 'sign', 'encrypted_privkey': encrypted_privkey, 'message': 'test'.encode().hex(), 'tag': pk_tag})
     response = read(tn)
-    print("Response:", response)
+    # print("Response:", response)
     return response.get('message')
 
-def get_flag(tn: Telnet, priv_key):
-    write(tn, {'method': 'get_flag', 'key': priv_key})
+def enter_backstage(tn: Telnet, priv_key):
+    write(tn, {'method': 'enter_backstage', 'key': priv_key})
     response = read(tn)
     return response.get('message')
 
@@ -67,6 +67,35 @@ def negate_point(public_key):
     negated_y = (-y) % CURVE_ORDER_P
     return PublicKey.from_point(x, negated_y)
 
+"""
+Reference: https://cryptopals.com/sets/8/challenges/63.txt
+
+GMAC builds up a polynomial over GF(2^128) whose coefficients are the blocks of the associated data and ciphertext
+The block looks something like this (assuming 16 byte blocks):
+
+tag = a0*h^6 + a1*h^5 + c0*h^4 + c1*h^3 + c2*h^2 + len*h + s
+
+The server uses a fixed nonce to do signatures, which means we can recover the hashkey.
+In order to recover the hashkey, we solve for `h` in the above equation.
+Afterwards, we can forge tags for the ciphertexts using the hashkey.
+
+By encrypting two ciphertexts under the same nonce, we get something like the following:
+
+tag1 = a0*h^6 + a1*h^5 + c0*h^4 + c1*h^3 + c2*h^2 + l0*h + s
+tag2 =                   b0*h^4 + d0*h^3 + d1*h^2 + l1*h + s
+
+Notice that the `s` part of the equation are the same. Addition in the field is XOR
+which means we can add the two tags together to cancel out the 's' term, which leaves us with 
+
+tag1 + tag2 = a0*h^6 + a1*h^5 + (c0 + b0)*h^4 + (c1 + d0)*h^3 + (c2 + d1)*h^2 + (l0 + l1)*h
+
+Collecting terms to one side, we get the following polynomial. Solve for the root of the polynomial to recover the hashkey.
+0 = a0*h^6 + a1*h^5 + (c0 + b0)*h^4 + (c1 + d0)*h^3 + (c2 + d1)*h^2 + (l0 + l1)*h + (t0 + t1)
+
+Once we recover the hashkey, we can forge tags for the ciphertexts by subtracting out the ciphertext blocks
+By taking a legitimate ciphertext, we can keep the 's' term the same and subtract out the original 'c' terms
+and add in the new 'c' terms. Evaluating the polynomial with the hashkey will give us a new tag that will verify with the ciphertext.
+"""
 def forge_tag(tn, ct1, ct_1_tag, ct2, ct_2_tag, chosen_ct):
     # Convert cyphertext + aad to polynomial
     # Pad the ciphertext to be a multiple of 8 bytes
@@ -81,7 +110,6 @@ def forge_tag(tn, ct1, ct_1_tag, ct2, ct_2_tag, chosen_ct):
 
     # Convert each of the 16 bytes of ct1 into polynomials (3 chunks of 16 in total)
     # Afterwards, construct the tags symbolically as an evaluation of the polynomial t0 = a0*h^6 + a1*h^5 + c0*h^4 + c1*h^3 + c2*h^2 + l0*h + s
-    # Expected to be a degree 3 poly
     # Construct a list of the coefficients
     f = 0
     for i in range(0, len(encrypted_key_1), 16):
@@ -91,13 +119,12 @@ def forge_tag(tn, ct1, ct_1_tag, ct2, ct_2_tag, chosen_ct):
     f += bytes_to_poly(tag1) + bytes_to_poly(tag2)
     # print("Equation: ", f)
 
-    # Roots to recover the hashkey
+    # Solve for the root of the equation to recover the hashkey
     for root, _ in f.roots():
         hashkey = poly_to_bytes(root)
-
-    num_blocks = len(encrypted_key_1) // BLOCK_SIZE + 1
     hashkey_poly = bytes_to_poly(hashkey)
 
+    num_blocks = len(encrypted_key_1) // BLOCK_SIZE + 1
     # DEBUG: Forge the tag for the second ciphertext
     """
     debug_tag = bytes_to_poly(tag1)
@@ -118,6 +145,7 @@ def forge_tag(tn, ct1, ct_1_tag, ct2, ct_2_tag, chosen_ct):
     for i in range(0, len(ct1), 16):
         forged_tag -= bytes_to_poly(encrypted_key_1[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
         forged_tag += bytes_to_poly(encrypted_key_3[i:i + 16]) * hashkey_poly ** (num_blocks - i // 16)
+        
     # print("Forged Tag: ", forged_tag)
     forged_tag = poly_to_bytes(forged_tag)
     sign(tn, chosen_ct.hex(), forged_tag.hex())
@@ -125,6 +153,10 @@ def forge_tag(tn, ct1, ct_1_tag, ct2, ct_2_tag, chosen_ct):
     return forged_tag
 
 """
+To run this attack, please install Sagemath and run the following commands (in Sage shell)
+load("poly.sage")
+load("solve.py")
+
 Performs an attack by flipping each bit of the private key
 We can verify the signature of the 'disturbed' private key with modified public keys to
 gain information about the private key. Using the generator G and the fact that public key Q = dG, (d is private key),
@@ -149,6 +181,8 @@ def bit_flip_attack():
         disturb_hex = '00' * 31 + '01' # LSB
         disturb_bytes = bytes.fromhex(disturb_hex)
 
+        print("Flipping bits of the private key and forging MAC tags...")
+
         for i in range(32 * 8): # 32 bytes * 8 bits per byte
             shifted_disturb = int.from_bytes(disturb_bytes, byteorder='big') << i
             shifted_disturb_bytes = shifted_disturb.to_bytes(32, byteorder='big')
@@ -158,12 +192,12 @@ def bit_flip_attack():
             # Enclave will decrypt the private key and sign the message (using the flipped bit)
             encrypted_flip_priv = bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)])
             
-            print("Encrypted Flip Priv:", encrypted_flip_priv.hex())
+            # print("Encrypted Flip Priv:", encrypted_flip_priv.hex())
 
             # Sign a message with the disturbed private key
             # Use hashkey to forge MACs for ciphertexts
             forged_tag = forge_tag(tn, encrypted_pk, pk_tag, encrypted_pk_diff, pk_tag_diff, encrypted_flip_priv)
-            print("Forged Tag:", forged_tag.hex())
+            # print("Forged Tag:", forged_tag.hex())
             sig = sign(tn, encrypted_flip_priv.hex(), forged_tag.hex())
             # print("Signature:", sig)
 
@@ -188,7 +222,7 @@ def bit_flip_attack():
         privkey_bytes = int(privkey, 2).to_bytes((len(privkey) + 7) // 8, byteorder='big')  
         privkey = PrivateKey.from_hex(privkey_bytes.hex())
         print("Private Key:", privkey.to_hex())
-        print("Flag:", get_flag(tn, privkey.to_hex()))
+        print("Flag:", enter_backstage(tn, privkey.to_hex()))
         
 if __name__ == "__main__":
     bit_flip_attack()
