@@ -125,6 +125,17 @@ def find_valid_message(target_hash):
 
         counter += 1
 
+"""
+To forge a signature given that there's no Winternitz checksum, we'd need to:
+1. Find a message m such that H(m) < H(target)
+2. Find how many times we need to increment each individual byte of H(m) to get to H(target)
+3. The number of increments ends up being the number of times we need to hash the signature to get the signature for H(target)
+
+This is because the Winternitz signature works off of hashing a message a set number of times,
+meaning that verification for the plaintext portion would be a consistent process.
+Producing a signature for H(target) can thus be done by hashing the Winternitz chunks of a forged message an additional `x` number of times.
+Adding the checksum would make the hashing process inconsistent, and thus we wouldn't be able to forge a signature. 
+"""
 def forge_signature():
     with Telnet(*HOST) as tn:
         read_welcome_message(tn)

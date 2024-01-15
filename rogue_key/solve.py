@@ -71,6 +71,13 @@ def forge_rogue_key(victim_pks):
 
     return rand_private_key, rogue_pk
 
+"""
+We can forge a committee signature by
+1. Summing the victim public keys
+2. Generating a random private key 'a' such that the new key 'cancels out' the victim public keys
+3. Register the rogue public key
+4. Sign a message using the rogue key, and verify the signature
+"""
 def rogue_key_attack():
     with Telnet(*HOST) as tn:
         pks = get_pks(tn)
