@@ -1,0 +1,9 @@
+services:
+  webapp:
+    build: ./deputy
+    healthcheck:
+      test: curl -f http://localhost:80/heartbeat || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 3s

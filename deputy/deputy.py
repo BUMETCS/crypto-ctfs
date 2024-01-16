@@ -1,6 +1,5 @@
 from Crypto.Cipher import AES
-from Crypto.Random import get_random_bytes
-import sys
+# from Crypto.Random import get_random_bytes
 import json
 import sqlite3
 from server_config import flag
