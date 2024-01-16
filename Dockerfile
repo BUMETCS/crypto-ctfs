@@ -12,5 +12,8 @@ COPY . .
 
 EXPOSE 4444
 EXPOSE 4445
+EXPOSE 4446
+EXPOSE 4447
+
 # And any other ports for other ctf challenges...
 CMD "./serve_all.sh"
