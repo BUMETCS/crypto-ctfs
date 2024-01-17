@@ -1,3 +1,4 @@
+# Host all at the same time
 # syntax=docker/dockerfile:1
 FROM python:3.10-bullseye
 

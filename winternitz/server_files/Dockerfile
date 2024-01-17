@@ -12,8 +12,5 @@ COPY . .
 
 EXPOSE 1337
 
-# And any other ports for other ctf challenges...
-CMD "./serve_all.sh"
-
 # Define the command to run socat
 ENTRYPOINT ["socat", "TCP4-LISTEN:1337,reuseaddr,fork", "EXEC:python3 /app/winternitz.py"]

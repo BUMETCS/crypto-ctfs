@@ -1,0 +1,10 @@
+name: The Three Signers
+authors:
+  - Trail of Bits
+original_ctf: 'None'
+year: 2024
+description: >-
+  Congratulations on being selected as a member of the prestigious Flag Signing Committee! Your task is to ensure the integrity and authenticity of the new flag. Start by registering your public key with our secure server. The server has strict protocols and only accepts signatures from committee members. Utilize the provided methods to register your public key, verify aggregate signatures, and access the list of all public keys stored on the server. 
+  Prove your cryptographic expertise by getting the flag.
+base64_flag: 'PLACEHOLDER_FOR_BASE64_ENCODED_FLAG'
+flag_format: 'SIGNCOM{f0rg3d_12957219512185806483957639482}'
