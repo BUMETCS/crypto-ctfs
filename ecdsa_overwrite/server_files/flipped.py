@@ -9,17 +9,15 @@ from base64 import b64encode
 from coincurve import PublicKey, PrivateKey
 from Crypto.Cipher import AES
 from Crypto.Random import get_random_bytes
-from server_config import flag
+from server_config import flag, PRIV
 
-# Signing key
-PRIV = '95f39a21971c0409c617a97de0c6714a1dae175a6a9f8f939716d8f8b17a35f1'
 # Generate a random AES-GCM hash key
 aad = b''
 key = get_random_bytes(16)
+
 # Init the cypher
 cipher = AES.new(key, AES.MODE_GCM)
 cipher.update(aad)
-# Fixed nonce
 nonce = cipher.nonce
 
 class FlagSigner:
@@ -117,9 +115,6 @@ def serve():
                 write({'ct': ct_bytes, 'tag': tag_bytes})
             elif msg['method'] == 'enter_backstage':
                 write({'message': signer.enter_backstage(msg)})
-            # DEBUG
-            # elif msg['method'] == 'get_rootkey':
-            #     write({'message': signer.get_rootkey()})
             else:
                 write({'error': 'Invalid method'})
 

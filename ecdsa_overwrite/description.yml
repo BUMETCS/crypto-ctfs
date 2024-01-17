@@ -1,0 +1,10 @@
+name: Digital Autograph Session
+authors:
+  - Trail of Bits
+original_ctf: 'None'
+year: 2024
+description: >-
+  Welcome to the exclusive Digital Autograph Session! Be part of an elite group that experiences a unique signing event. Line up to receive your digital autograph, only the signer has backstage access.
+  Unlock the door to the backstage by providing the correct private key.
+base64_flag: 'un4uth3nt1c_62611843448998852163487731886312321'
+flag_format: 'AUTOGRAPH{FLAG}'

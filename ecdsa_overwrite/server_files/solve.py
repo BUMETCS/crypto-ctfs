@@ -9,6 +9,7 @@ from telnetlib import Telnet
 from server_config import flag
 from base64 import b64encode
 
+# Change depending on wherever the server is running
 HOST = ("127.0.0.1", 4444)
 CURVE_ORDER_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 GENERATOR_X = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
@@ -36,7 +37,6 @@ def get_encrypted_pk(tn: Telnet):
     """Get the encrypted private key from the server."""
     write(tn, {'method': 'get_encrypted_pk'})
     response = read(tn)
-    # print(response);
     print("Encrypted Private Key:", response.get('ct'), "Tag:", response.get('tag'))
 
     return response.get('ct'), response.get('tag')
@@ -45,7 +45,6 @@ def sign(tn: Telnet, encrypted_privkey, pk_tag):
     """Causes the server to sign a message with a disturbed private key."""
     write(tn, {'method': 'sign', 'encrypted_privkey': encrypted_privkey, 'message': 'test'.encode().hex(), 'tag': pk_tag})
     response = read(tn)
-    # print("Response:", response)
     return response.get('message')
 
 def enter_backstage(tn: Telnet, priv_key):

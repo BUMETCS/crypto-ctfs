@@ -4,6 +4,7 @@ from Crypto.Hash import RIPEMD160
 from binascii import unhexlify
 from telnetlib import Telnet
 
+# Change depending on wherever the server is running
 HOST = ("127.0.0.1", 4446)
 h = RIPEMD160.new()
 

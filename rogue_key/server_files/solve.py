@@ -5,6 +5,7 @@ from py_ecc.bls import G2ProofOfPossession as bls_pop
 from py_ecc.bls.g2_primitives import pubkey_to_G1, G1_to_pubkey
 from py_ecc.optimized_bls12_381.optimized_curve import Z1, add, neg
 
+# Change depending on wherever the server is running
 HOST = ("127.0.0.1", 4445)
 
 def read(tn: Telnet) -> dict:
