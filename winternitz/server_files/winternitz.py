@@ -62,7 +62,6 @@ def winternitz_sign(priv, message):
     bin_msg = prehashb(unhexlify(message))
     # Pad the message to 32 bytes.
     bin_msg = bin_msg.ljust(32, b'\x00')
-    # Weak winternitz implementation: reveals s = H^m(priv) as signature
     for y in range(len(priv)):
         s = priv[y]    
         for _ in range(ord(bin_msg[y:y+1])):
@@ -82,8 +81,6 @@ def winternitz_verify(message, signature, pub):
     verify = []
     bin_msg = unhexlify(message)
     
-    # Weak winternitz implementation: verify pubkey == H^(256-m)(s)
-    # Attacker should be able to take H(s) as signature on m+1 (for m < 256)
     for x in range(len(signature)):
         a = signature[x]
         for _ in range(256 - ord(bin_msg[x:x+1])):

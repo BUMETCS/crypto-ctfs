@@ -1,0 +1,10 @@
+name: Winter's Notary Service
+authors:
+  - Trail of Bits
+original_ctf: 'None'
+year: 2024
+description: >-
+  Welcome to Winter's Notary Service! Experience the cutting-edge of cryptographic notarization with our exclusive services. We provide a secure platform where you can generate Winternitz keypairs, sign messages with private keys, and verify the integrity of signed messages against public keys.
+  There's one fatal flaw with our service, though. Can you spot it?
+base64_flag: 'fr0z3n_89222998558802859887484992171'
+flag_format: 'WINTER{FLAG}'

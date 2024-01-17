@@ -191,7 +191,6 @@ def bit_flip_attack():
             flip = flip.ljust(len(encrypted_pk), b'\0')
             # Enclave will decrypt the private key and sign the message (using the flipped bit)
             encrypted_flip_priv = bytes([_a ^ _b for _a, _b in zip(bytes.fromhex(encrypted_pk), flip)])
-            
             # print("Encrypted Flip Priv:", encrypted_flip_priv.hex())
 
             # Sign a message with the disturbed private key
