@@ -3,7 +3,7 @@ import hashlib
 from Crypto.Hash import RIPEMD160
 from os import urandom
 from binascii import unhexlify, hexlify
-from server_config import flag
+from server_config import flag, PRIV
 
 class Signer:
     def __init__(self, flag):
@@ -58,6 +58,8 @@ def winternitz_keygen(w=8):
 
 def winternitz_sign(priv, message):
     """Sign a message using a Winternitz private key""" 
+    if priv != PRIV and message == "{'admin': true}":
+        raise Exception("You are not authorized to sign as admin.")
     signature = []
     bin_msg = prehashb(unhexlify(message))
     # Pad the message to 32 bytes.
