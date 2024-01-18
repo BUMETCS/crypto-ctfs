@@ -2,7 +2,7 @@ from telnetlib import Telnet
 import json
 
 # Configuration
-HOST = ("127.0.0.1", 4447)
+HOST = ("127.0.0.1", 1337)
 
 def read(tn: Telnet) -> dict:
     msg = tn.read_until(b"\n")
@@ -39,7 +39,7 @@ def read_welcome_message(tn):
 
 def get_from_webapp_user(username, password):
     import requests
-    url = f"http://127.0.0.1:5000/users/{username}"
+    url = f"http://127.0.0.1:1338/users/{username}"
     data = {"password": password}
     response = requests.get(url, json=data)
     print(response.json())

@@ -1,0 +1,4 @@
+coincurve==18.0.0
+py-ecc==7.0.0
+pycryptodome==3.19.0
+flask==3.0.0

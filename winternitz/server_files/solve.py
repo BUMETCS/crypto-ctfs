@@ -5,7 +5,7 @@ from binascii import unhexlify
 from telnetlib import Telnet
 
 # Change depending on wherever the server is running
-HOST = ("127.0.0.1", 4446)
+HOST = ("127.0.0.1", 1337)
 h = RIPEMD160.new()
 
 def read(tn: Telnet) -> dict:

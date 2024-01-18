@@ -13,4 +13,4 @@ COPY . .
 EXPOSE 1337
 
 # Define the command to run socat
-ENTRYPOINT ["socat", "TCP4-LISTEN:1337,reuseaddr,fork", "EXEC:python3 /app/rogue.py"]
+ENTRYPOINT ["socat", "TCP4-LISTEN:1337,reuseaddr,fork", "EXEC:python3 rogue.py"]

@@ -46,4 +46,4 @@ def get_all_usernames():
     return users
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(port=1338, debug=True)

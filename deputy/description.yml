@@ -1,0 +1,10 @@
+name: Confused Deputy Database
+authors:
+  Trail of Bits
+original_ctf: 'None'
+year: 2024
+description: >-
+  Encrypting your sensitive data is necessary, but not sufficient. You need to also bind your ciphertexts to the specific context in which they are stored.
+  Demonstrate why by recovering the flag from the database!
+base64_flag: 'd3pu3_951257129975149182481842'
+flag_format: 'DBDEPUTY{FLAG}'

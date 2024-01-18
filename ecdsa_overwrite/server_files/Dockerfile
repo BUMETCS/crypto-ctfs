@@ -13,4 +13,4 @@ COPY . .
 EXPOSE 1337
 
 # Define the command to run socat
-CMD ["./start.sh"]
+ENTRYPOINT ["socat", "TCP4-LISTEN:1337,reuseaddr,fork", "EXEC:python3 flipped.py"]

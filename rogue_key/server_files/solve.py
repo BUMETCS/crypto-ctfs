@@ -6,7 +6,7 @@ from py_ecc.bls.g2_primitives import pubkey_to_G1, G1_to_pubkey
 from py_ecc.optimized_bls12_381.optimized_curve import Z1, add, neg
 
 # Change depending on wherever the server is running
-HOST = ("127.0.0.1", 4445)
+HOST = ("127.0.0.1", 1337)
 
 def read(tn: Telnet) -> dict:
     msg = tn.read_until(b"\n")
